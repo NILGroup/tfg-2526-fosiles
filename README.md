@@ -36,6 +36,7 @@ git clone git@github.com:NILGroup/tfg-2526-fosiles.git
 ### 3. Entorno virtual
 Para crear el entorno virtual con todas las dependencias necesarias automáticamente, ejecuta:
 ```
+cd tfg-2526-fosiles
 uv sync
 ```
 
