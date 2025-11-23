@@ -38,3 +38,7 @@ Thumbs.db
 
 # Carpeta con los datos
 src/data/
+
+# Model checkpoints de SAM
+*.pth
+*.pth.1
