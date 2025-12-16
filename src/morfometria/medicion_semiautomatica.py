@@ -8,9 +8,8 @@ puntos = []          # Lista para almacenar los 4 clics (r1, r2, f1, f2)
 img_copia = None     # Copia de la imagen para dibujar sobre ella
 
 # 1. Ruta de la imagen
-script_path = Path(__file__).resolve()
-src_path = script_path.parent.parent
-IMAGE_PATH = src_path / 'data/redlichia/qm806[32].jpg' # Imagen de ejemplo
+script_path = Path(__file__).resolve().parents[2]
+IMAGE_PATH = script_path / 'data/redlichia/qm806[32].jpg' # Imagen de ejemplo
 
 # 2. Distancia real en mm entre los dos primeros clics (por defecto 1 mm)
 DISTANCIA_CALIBRACION_MM = 1.0
