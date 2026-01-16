@@ -43,3 +43,5 @@ data/
 # Model checkpoints de SAM
 *.pth
 *.pth.1
+
+/__pycache__/
