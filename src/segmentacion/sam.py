@@ -120,15 +120,19 @@ def filtrar_mascara_trilobite(image_path, masks, image = None):
     best_mask = candidato_cuerpo
     return image, best_mask
 
-def mostrar_mascara(image, mask):
+def mostrar_mascara(image, mask, draw_bbox=False, draw_prompt=False):
     """
     Muestra una máscara sobre la imagen original.
     
     :param image: Imagen original
     :param mask: Máscara a mostrar (puede ser np.array o dict)
+    :param draw_bbox: Dibujar el bounding box.
+    :param draw prompt: Dibujar el punto que corresponde al prompt de la máscara.
     """
     # Si 'mask' es un diccionario (el output crudo de SAM), extraemos la matriz
     if isinstance(mask, dict):
+        x, y, w, h = mask['bbox']
+        prompt = mask['point_coords']
         mask = mask['segmentation']
 
     plt.figure(figsize=(14, 10))
@@ -147,6 +151,16 @@ def mostrar_mascara(image, mask):
     img_mask = np.zeros((mask.shape[0], mask.shape[1], 4))
     img_mask[mask] = [0.0, 0.8, 1.0, 0.4]  # color + transparencia
     plt.imshow(img_mask)
+
+    # 2. Pintar el Bbox
+    if draw_bbox:
+        rect = plt.Rectangle((x, y), w, h, edgecolor='lightgreen', facecolor='none', lw=2, label='BBox Resultante')
+        plt.gca().add_patch(rect)
+
+    # 3. Pintar el PROMPT
+    if draw_prompt:
+        pts = prompt[0] # Sacamos el primer punto
+        plt.scatter(pts[0], pts[1], color='red', marker='*', s=200, label='Prompt (Seed Point)', zorder=10)
 
     plt.title("Máscara")
     plt.axis("off")
