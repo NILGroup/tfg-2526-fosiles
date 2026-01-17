@@ -1,5 +1,5 @@
 from segment_anything import sam_model_registry
-from segment_anything import SamAutomaticMaskGenerator
+from segment_anything import SamAutomaticMaskGenerator, SamPredictor
 import torch
 import cv2
 import matplotlib.pyplot as plt
@@ -47,6 +47,7 @@ def generar_mascaras(image_path, sam_model, mask_generator=None):
     
     :param image_path: Ruta de la imagen
     :param sam_model: Modelo SAM
+    :param predmask_generatorictor: Instancia de SamAutomaticMaskGenerator (opcional)
     :returns masks: Todas las máscaras generadas
     """
     mask_generator = cargar_mask_generator(sam_model, mask_generator)
@@ -314,67 +315,60 @@ def filtrar_mascaras(image, masks, best_mask = None):
     plt.tight_layout()
     plt.show()
 
-def mostrar_resultados(resultados, cols=3, mostrar_original=True):
-    """
-    Muestra las máscaras generadas por SAM para distintas imágenes en una misma figura.
-    
-    :param resultados: Lista de diccionarios con las claves: clase, imagen, mejor_mascara, mascaras y ruta.
-    :param cols: Número de ejemplos (fósiles) por fila.
-    :param mostrar_original: Si es True, muestra la original a la izquierda de la máscara.
-    """
-    n = len(resultados)
-    rows = (n // cols) + (1 if n % cols > 0 else 0)
-    
-    # Si mostramos original, la rejilla real tiene el doble de ancho
-    grid_cols = cols * 2 if mostrar_original else cols
-    
-    # Ajustamos el tamaño de la figura (ancho, alto)
-    # Si hay originales, hacemos la figura más ancha
-    width_factor = 4 if mostrar_original else 5
-    plt.figure(figsize=(width_factor * grid_cols, 5 * rows))
-    
-    for i, res in enumerate(resultados):
-        image = res['imagen']
-        mask = res['mascara']
-        clase = res['clase']
-        nombre_archivo = os.path.basename(res['ruta'])
-        
-        # Preparar la superposición de máscara
-        img_mask = np.zeros((mask.shape[0], mask.shape[1], 4))
-        img_mask[mask] = [0.0, 1.0, 1.0, 0.4] # Cian transparente
+def cargar_predictor(sam_model, sam_predictor=None):
+    """Carga el predictor para prompts manuales."""
+    if sam_predictor is None:
+        return SamPredictor(sam_model)
+    else:
+        return sam_predictor
 
-        if mostrar_original:
-            # --- LÓGICA PARA PARES (ORIGINAL | MÁSCARA) ---
-            
-            # Calculamos en qué fila y columna (del ejemplo) estamos
-            r = i // cols
-            c = i % cols
-            
-            # Calculamos índices de subplot (Matplotlib usa índice base 1)
-            # Cada ejemplo ocupa 2 espacios. 
-            idx_orig = (r * grid_cols) + (c * 2) + 1
-            idx_mask = idx_orig + 1
-            
-            # 1. Plot Original
-            plt.subplot(rows, grid_cols, idx_orig)
-            plt.imshow(image)
-            plt.title(f"{clase}\nOriginal", fontsize=9)
-            plt.axis("off")
-            
-            # 2. Plot Máscara
-            plt.subplot(rows, grid_cols, idx_mask)
-            plt.imshow(image)
-            plt.imshow(img_mask) # Superponer
-            plt.title(f"{clase}\nSegmentada", fontsize=9)
-            plt.axis("off")
+def generar_mascara_predictor(image_path, sam_model, predictor=None):
+    """Usa un box prompt como input de SAM. Se generan máscaras dentro de ese
+    box y se elige la de mayor área.
 
-        else:
-            # --- LÓGICA SIMPLE (SOLO MÁSCARA) ---
-            plt.subplot(rows, cols, i + 1)
-            plt.imshow(image)
-            plt.imshow(img_mask)
-            plt.title(f"{clase}\n{nombre_archivo}", fontsize=10)
-            plt.axis("off")
+    :param image_path: Ruta de la imagen
+    :param sam_model: Modelo SAM
+    :param predictor: Instancia de SamPredictor (opcional)
+    """
+
+    predictor = cargar_predictor(sam_model, predictor)
+
+    # 1. Cargar imagen
+    image = cv2.imread(image_path)
+    image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    h_orig, w_orig, _ = image.shape
+
+    # Cálculo de los embeddings de la imagen
+    predictor.set_image(image)
+
+    # Definimos una caja (bbox) que cubra la mayor parte del centro.
+    # Dejamos un margen del 15% a cada lado.
+    margen_w = w_orig * 0.15 
+    margen_h = h_orig * 0.15
+
+    # Coordenadas: [x_min, y_min, x_max, y_max]
+    input_box = np.array([
+        margen_w,              # x1
+        margen_h,              # y1
+        w_orig - margen_w,     # x2
+        h_orig - margen_h      # y2
+    ])
     
-    plt.tight_layout()
-    plt.show()
+    # Predice máscaras acordes al input dado
+    masks, scores, logits = predictor.predict(
+        point_coords=None,    
+        point_labels=None,
+        box=input_box[None, :], # SAM espera la caja con una dimensión extra (1, 4)
+        multimask_output=True # Se devuelven 3 máscaras
+    )
+
+    # Elegir la máscara con mayor score
+    #best_idx = np.argmax(scores)
+
+    # Elegir la máscara con mayor área
+    areas = [np.sum(m) for m in masks]
+    best_idx = np.argmax(areas)
+
+    cuerpo_mask = masks[best_idx]
+
+    return image, cuerpo_mask
