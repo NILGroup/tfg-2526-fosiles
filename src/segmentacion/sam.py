@@ -342,17 +342,29 @@ def generar_mascara_predictor(image_path, sam_model, predictor=None):
     predictor.set_image(image)
 
     # Definimos una caja (bbox) que cubra la mayor parte del centro.
-    # Dejamos un margen del 15% a cada lado.
-    margen_w = w_orig * 0.15 
-    margen_h = h_orig * 0.15
+    cx = w_orig // 2
+    cy = h_orig // 2
+    scale_w = 0.5
+    scale_h = 0.8
+    
+    # Definimos el tamaño de la caja basándonos en los porcentajes
+    # Si quieres que sea alargada, usa un scale_h mayor que scale_w
+    box_w = w_orig * scale_w
+    box_h = h_orig * scale_h
+    
+    # Calculamos las esquinas (Centro +/- mitad del tamaño)
+    x1 = int(cx - (box_w / 2))
+    y1 = int(cy - (box_h / 2))
+    x2 = int(cx + (box_w / 2))
+    y2 = int(cy + (box_h / 2))
+    
+    # Seguridad: Asegurar que la caja no se salga de la imagen
+    x1 = max(0, x1)
+    y1 = max(0, y1)
+    x2 = min(w_orig, x2)
+    y2 = min(h_orig, y2)
 
-    # Coordenadas: [x_min, y_min, x_max, y_max]
-    input_box = np.array([
-        margen_w,              # x1
-        margen_h,              # y1
-        w_orig - margen_w,     # x2
-        h_orig - margen_h      # y2
-    ])
+    input_box = np.array([x1, y1, x2, y2])
     
     # Predice máscaras acordes al input dado
     masks, scores, logits = predictor.predict(
@@ -371,4 +383,43 @@ def generar_mascara_predictor(image_path, sam_model, predictor=None):
 
     cuerpo_mask = masks[best_idx]
 
-    return image, cuerpo_mask
+    return image, cuerpo_mask, input_box
+
+def mostrar_mascara_predictor(image, mask, input_box):
+    """
+    Muestra una máscara obtenida con SamPredictor sobre la imagen original.
+    
+    :param image: Imagen original
+    :param mask: Máscara a mostrar (puede ser np.array o dict)
+    :param draw_bbox: Dibujar el bounding box.
+    :param draw prompt: Dibujar el punto que corresponde al prompt de la máscara.
+    """
+    plt.figure(figsize=(14, 10))
+
+    # ---- Subplot 1: imagen original ----
+    plt.subplot(1, 2, 1)
+    plt.imshow(image)
+    plt.title("Imagen original")
+    plt.axis("off")
+
+    # ---- Subplot 2: imagen con máscara ----
+    plt.subplot(1, 2, 2)
+    plt.imshow(image)
+
+    # Superponer máscara
+    img_mask = np.zeros((mask.shape[0], mask.shape[1], 4))
+    img_mask[mask] = [0.0, 0.8, 1.0, 0.4]  # color + transparencia
+    plt.imshow(img_mask)
+
+    # 2. Pintar el Bbox
+    if input_box is not None:
+        x1, y1, x2, y2 = input_box
+        width = x2 - x1
+        height = y2 - y1
+        rect = plt.Rectangle((x1, y1), width, height, edgecolor='lightgreen', facecolor='none', lw=2, label='BBox Resultante')
+        plt.gca().add_patch(rect)
+
+    plt.title("Máscara")
+    plt.axis("off")
+
+    plt.show()
