@@ -6,12 +6,20 @@ import torch
 from segmentacion import sam
 
 def definir_cajas(w, h, margin_pixel=100):
-    # Formato de caja: [x_min, y_min, x_max, y_max]
+    """
+    Define las cajas que se usarán como prompt del modelo SAM para
+    detectar la regla en una imagen.
+    
+    :param w: Ancho de la imagen (píxeles).
+    :param h: Alto de la imagen (píxeles).
+    :param margin_pixel: Ancho de cada caja delimitadora (píxeles).
+    :returns edge_boxes: 4 cajas delimitadoras con formato [x_min, y_min, x_max, y_max]
+    """
     edge_boxes = np.array([
-        [0, 0, w, margin_pixel],           # Borde Superior
-        [0, h - margin_pixel, w, h],       # Borde Inferior
-        [0, 0, margin_pixel, h],           # Borde Izquierdo
-        [w - margin_pixel, 0, w, h]        # Borde Derecho
+        [0, 0, w, margin_pixel],       # Borde Superior
+        [0, h - margin_pixel, w, h],   # Borde Inferior
+        [0, 0, margin_pixel, h],       # Borde Izquierdo
+        [w - margin_pixel, 0, w, h]    # Borde Derecho
     ])
     return edge_boxes
 
@@ -50,9 +58,14 @@ def mostrar_cajas(image, edge_boxes):
     plt.show()
 
 def predecir_mascaras_regla(predictor, edge_boxes):
-    # Predecir máscaras para las 4 cajas simultáneamente
-    # masks tendrá forma (4, 1, H, W) -> 4 máscaras (una por borde)
-    # scores tendrá forma (4, 1) -> Confianza de que hay un objeto ahí
+    """
+    Se predicen máscaras para las 4 cajas simultáneamente.
+    
+    :param predictor: Instancia de SamPredictor.
+    :param edge_boxes: Cajas delimitadoras con el formato adecuado.
+    :returns masks: Tiene forma (4, 1, H, W) -> 4 máscaras (una por borde).
+    :returns scores: Tiene forma (4, 1) -> Nivel de confianza de que hay un objeto.
+    """
     masks, scores, logits = predictor.predict_torch(
         point_coords=None,
         point_labels=None,
@@ -62,14 +75,30 @@ def predecir_mascaras_regla(predictor, edge_boxes):
     return masks, scores
 
 def seleccionar_mejor_mascara(masks, scores):
-    # Seleccionar la máscara con mayor score de las 4 propuestas
+    """
+    Selecciona la máscara con mayor score de las 4 propuestas.
+    
+    :param masks: Tiene forma (4, 1, H, W) -> 4 máscaras (una por borde).
+    :param scores: Tiene forma (4, 1) -> Nivel de confianza de que hay un objeto.
+    :returns best_mask: Máscara con mayor score.
+    :returns best_score: Score de la mejor máscara.
+    """
     best_idx = torch.argmax(scores)
     best_score = scores[best_idx]
     best_mask = masks[best_idx, 0].cpu().numpy()
     return best_mask, best_score
 
 def detectar_regla(ruta_imagen, predictor, margin_pixel = 100, score_minimo = 0.95):
-
+    """
+    Función principal que, a partir de una imagen, detecta la regla de forma automática
+    usando SamPredictor con 4 cajas delimitadoras como prompt. Cada una de las cajas corresponde a uno
+    de los márgenes de la imagen.
+    
+    :param ruta_imagen: Ruta de la imagen.
+    :param predictor: Instancia de SamPredictor.
+    :param margin_pixel: Ancho de cada caja delimitadora (píxeles).
+    :param score_minimo: Umbral de score. Por debajo, se reintenta con un mayor valor de margun_pixel.
+    """
     # Cargar la imagen del fósil
     image = cv2.imread(ruta_imagen)
     image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
@@ -79,7 +108,7 @@ def detectar_regla(ruta_imagen, predictor, margin_pixel = 100, score_minimo = 0.
     predictor.set_image(image)
 
     # Definimos las cajas delimitadoras
-    edge_boxes = definir_cajas(w, h, margin_pixel=margin_pixel)
+    edge_boxes = definir_cajas(w, h, margin_pixel)
     
     # Transformar cajas al formato que espera el modelo
     input_boxes = torch.tensor(edge_boxes, device=predictor.device)
@@ -102,4 +131,3 @@ def detectar_regla(ruta_imagen, predictor, margin_pixel = 100, score_minimo = 0.
         best_mask, best_score = seleccionar_mejor_mascara(masks, scores)
 
     return image, best_mask, best_score, margin_pixel
-
