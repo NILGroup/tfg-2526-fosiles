@@ -39,13 +39,13 @@ Thumbs.db
 # Carpeta con los datos
 src/data/
 data/
+subconjunto_imagenes/
 
 # Model checkpoints de SAM
 *.pth
 *.pth.1
 
 # Python
-/__pycache__/
 __pycache__/
 .ipynb_checkpoints
 
