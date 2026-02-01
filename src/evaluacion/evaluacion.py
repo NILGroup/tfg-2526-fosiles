@@ -13,44 +13,6 @@ def leer_json_labelstudio(ruta_json):
      
     return data
 
-def labelstudio_poly_to_mask(label_data):
-    """
-    Convierte la anotación de polígono de Label Studio a una máscara binaria numpy.
-    
-    Args:
-        label_data (dict): El diccionario que contiene la info de 'label', 
-                           'original_width', 'original_height' y 'points'.
-    
-    Returns:
-        np.array: Máscara binaria (0 y 1) de tamaño (Height, Width).
-    """
-    # 1. Extraer dimensiones originales de la imagen
-    try:
-        first_label = label_data[0]['label'][0]
-        w = first_label['original_width']
-        h = first_label['original_height']
-        points_pct = first_label['points'] # Puntos en porcentaje
-    except (KeyError, IndexError):
-        raise ValueError("El formato del JSON no coincide con la estructura esperada.")
-
-    # 2. Crear lona vacía (negra)
-    mask = np.zeros((h, w), dtype=np.uint8)
-
-    # 3. Convertir coordenadas de porcentaje (0-100) a píxeles absolutos
-    points_px = []
-    for x_pct, y_pct in points_pct:
-        px_x = int((x_pct / 100.0) * w)
-        px_y = int((y_pct / 100.0) * h)
-        points_px.append([px_x, px_y])
-    
-    pts_array = np.array(points_px, np.int32)
-    pts_array = pts_array.reshape((-1, 1, 2))
-
-    # 4. Dibujar el polígono relleno (Color 1)
-    cv2.fillPoly(mask, [pts_array], color=1)
-    
-    return mask
-
 def calcular_iou(mask_gt, mask_pred):
     """
     Calcula el Intersection over Union (IoU) entre dos máscaras binarias.
@@ -116,22 +78,19 @@ def visualizar_comparacion(mask_gt, mask_pred, iou_score):
     plt.axis('off')
     plt.show()
 
-def evaluar_caso(json_data, sam_mask, visualizar=False):
+def evaluar_regla(gt_mask, sam_mask, visualizar=False):
     """
     Orquesta todo el proceso para una sola imagen.
     """
-    # 1. Generar GT
-    gt_mask = labelstudio_poly_to_mask(json_data)
     
-    # 2. Asegurar que la máscara de SAM tenga el mismo tamaño
-    # (A veces SAM devuelve bool, convertimos a uint8)
+    # Asegurar que la máscara de SAM tenga el mismo tamaño
     if sam_mask.shape != gt_mask.shape:
         # Redimensionar si fuera necesario, aunque idealmente no debería
         sam_mask = cv2.resize(sam_mask.astype(np.uint8), (gt_mask.shape[1], gt_mask.shape[0]), interpolation=cv2.INTER_NEAREST)
     else:
         sam_mask = sam_mask.astype(np.uint8)
 
-    # 3. Calcular Métrica
+    # Calcular Métrica
     iou = calcular_iou(gt_mask, sam_mask)
     
     if visualizar:
