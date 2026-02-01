@@ -1,0 +1,834 @@
+[
+{
+  "image": "\/data\/upload\/1\/dcd1ca19-20151209-q97-116-1.jpg",
+  "id": 1,
+  "label": [
+    {
+      "points": [
+        [
+          0.16592920353982302,
+          95.35398230088495
+        ],
+        [
+          99.72345132743364,
+          94.24778761061947
+        ],
+        [
+          99.72345132743364,
+          99.77876106194691
+        ],
+        [
+          0,
+          100
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 43,
+  "created_at": "2026-02-01T16:24:52.170441Z",
+  "updated_at": "2026-02-01T16:24:52.170455Z",
+  "lead_time": 19.312
+},
+{
+  "image": "\/data\/upload\/1\/1bb9e193-20151209-q98-41-1.jpg",
+  "id": 2,
+  "label": [
+    {
+      "points": [
+        [
+          0,
+          94.02654867256636
+        ],
+        [
+          100,
+          94.91150442477876
+        ],
+        [
+          100,
+          100
+        ],
+        [
+          0.16592920353982302,
+          100
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 45,
+  "created_at": "2026-02-01T16:26:29.344320Z",
+  "updated_at": "2026-02-01T16:26:29.344334Z",
+  "lead_time": 37.697
+},
+{
+  "image": "\/data\/upload\/1\/6c175b84-20151209-q138-31-1.jpg",
+  "id": 3,
+  "label": [
+    {
+      "points": [
+        [
+          14.933628318584072,
+          100
+        ],
+        [
+          15.597345132743365,
+          0
+        ],
+        [
+          0.16592920353982302,
+          0
+        ],
+        [
+          0.33185840707964603,
+          99.11504424778761
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 46,
+  "created_at": "2026-02-01T16:26:45.896705Z",
+  "updated_at": "2026-02-01T16:26:45.896720Z",
+  "lead_time": 15.185
+},
+{
+  "image": "\/data\/upload\/1\/ed209bdb-20151209-q158-18.jpg",
+  "id": 4,
+  "label": [
+    {
+      "points": [
+        [
+          0.16592920353982302,
+          92.92035398230088
+        ],
+        [
+          99.88938053097345,
+          93.58407079646017
+        ],
+        [
+          99.88938053097345,
+          100
+        ],
+        [
+          0.33185840707964603,
+          100
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 47,
+  "created_at": "2026-02-01T16:27:08.917665Z",
+  "updated_at": "2026-02-01T16:27:08.917686Z",
+  "lead_time": 21.713
+},
+{
+  "image": "\/data\/upload\/1\/93f119d1-20160102-n-q139-1-1.jpg",
+  "id": 5,
+  "label": [
+    {
+      "points": [
+        [
+          71.51548672566372,
+          0.22123893805309736
+        ],
+        [
+          70.35398230088497,
+          99.77876106194691
+        ],
+        [
+          99.88938053097345,
+          100
+        ],
+        [
+          100,
+          0
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 48,
+  "created_at": "2026-02-01T16:28:01.304600Z",
+  "updated_at": "2026-02-01T16:28:01.304630Z",
+  "lead_time": 50.178
+},
+{
+  "image": "\/data\/upload\/1\/47c6695d-20160102-n-q142-1-3.jpg",
+  "id": 6,
+  "annotator": 1,
+  "annotation_id": 49,
+  "created_at": "2026-02-01T16:28:05.086808Z",
+  "updated_at": "2026-02-01T16:28:05.086830Z",
+  "lead_time": 2.626
+},
+{
+  "image": "\/data\/upload\/1\/2dcce193-20160102-n-x5-1-3.jpg",
+  "id": 7,
+  "annotator": 1,
+  "annotation_id": 50,
+  "created_at": "2026-02-01T16:28:09.852721Z",
+  "updated_at": "2026-02-01T16:28:09.852737Z",
+  "lead_time": 1.209
+},
+{
+  "image": "\/data\/upload\/1\/b42312e3-Dorypygidae-q87-109-1.jpg",
+  "id": 8,
+  "label": [
+    {
+      "points": [
+        [
+          0.16592920353982302,
+          88.71681415929203
+        ],
+        [
+          100,
+          90.04424778761062
+        ],
+        [
+          99.88938053097345,
+          99.77876106194691
+        ],
+        [
+          0.33185840707964603,
+          99.77876106194691
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 51,
+  "created_at": "2026-02-01T16:28:28.864902Z",
+  "updated_at": "2026-02-01T16:28:28.864916Z",
+  "lead_time": 18.076
+},
+{
+  "image": "\/data\/upload\/1\/6c386688-Dorypygidae-q93-83.jpg",
+  "id": 9,
+  "label": [
+    {
+      "points": [
+        [
+          14.269911504424778,
+          83.8495575221239
+        ],
+        [
+          14.103982300884956,
+          99.77876106194691
+        ],
+        [
+          99.72345132743364,
+          99.77876106194691
+        ],
+        [
+          99.88938053097345,
+          85.17699115044249
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 52,
+  "created_at": "2026-02-01T16:28:43.331392Z",
+  "updated_at": "2026-02-01T16:28:43.331412Z",
+  "lead_time": 12.88
+},
+{
+  "image": "\/data\/upload\/1\/5e90f4b4-Dorypygidae-q956m-105-1.jpg",
+  "id": 10,
+  "label": [
+    {
+      "points": [
+        [
+          16.924778761061944,
+          82.7433628318584
+        ],
+        [
+          16.5929203539823,
+          100
+        ],
+        [
+          90.0995575221239,
+          100
+        ],
+        [
+          90.43141592920354,
+          83.1858407079646
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 53,
+  "created_at": "2026-02-01T16:29:05.322364Z",
+  "updated_at": "2026-02-01T16:29:05.322374Z",
+  "lead_time": 20.351
+},
+{
+  "image": "\/data\/upload\/1\/36c56438-duyunaspis-q35a68m-500-1.jpg",
+  "id": 11,
+  "label": [
+    {
+      "points": [
+        [
+          11.780973451327434,
+          99.77876106194691
+        ],
+        [
+          12.11283185840708,
+          0.4424778761061947
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          99.5575221238938
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 54,
+  "created_at": "2026-02-01T16:29:17.046770Z",
+  "updated_at": "2026-02-01T16:29:17.046795Z",
+  "lead_time": 10.762
+},
+{
+  "image": "\/data\/upload\/1\/04224627-duyunaspis-q52-2964.jpg",
+  "id": 12,
+  "label": [
+    {
+      "points": [
+        [
+          21.238938053097346,
+          100
+        ],
+        [
+          20.9070796460177,
+          0.4424778761061947
+        ],
+        [
+          0.16592920353982302,
+          0.4424778761061947
+        ],
+        [
+          0.16592920353982302,
+          99.33628318584071
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 55,
+  "created_at": "2026-02-01T16:29:30.860978Z",
+  "updated_at": "2026-02-01T16:29:30.860991Z",
+  "lead_time": 11.565
+},
+{
+  "image": "\/data\/upload\/1\/297df54a-duyunaspis-qm33-841-a1.jpg",
+  "id": 13,
+  "label": [
+    {
+      "points": [
+        [
+          10.121681415929205,
+          100
+        ],
+        [
+          12.776548672566374,
+          0.4424778761061947
+        ],
+        [
+          0,
+          0.22123893805309736
+        ],
+        [
+          0,
+          100
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 56,
+  "created_at": "2026-02-01T16:29:52.125537Z",
+  "updated_at": "2026-02-01T16:29:52.125553Z",
+  "lead_time": 19.573
+},
+{
+  "image": "\/data\/upload\/1\/d1f2da83-nangaops-q52-151.jpg",
+  "id": 14,
+  "label": [
+    {
+      "points": [
+        [
+          0,
+          94.69026548672566
+        ],
+        [
+          99.72345132743364,
+          95.79646017699115
+        ],
+        [
+          99.72345132743364,
+          99.77876106194691
+        ],
+        [
+          0,
+          100
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 57,
+  "created_at": "2026-02-01T16:30:05.969414Z",
+  "updated_at": "2026-02-01T16:30:05.969431Z",
+  "lead_time": 11.633
+},
+{
+  "image": "\/data\/upload\/1\/0a7e8078-nangaops-q52-2052.jpg",
+  "id": 15,
+  "label": [
+    {
+      "points": [
+        [
+          2.654867256637168,
+          0.058497425351949614
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          99.98050085821602
+        ],
+        [
+          0.9582640322782922,
+          99.93275340124363
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 58,
+  "created_at": "2026-02-01T16:31:19.098986Z",
+  "updated_at": "2026-02-01T16:31:19.098998Z",
+  "lead_time": 35.632
+},
+{
+  "image": "\/data\/upload\/1\/3d89bb32-nangaops-q54-97.jpg",
+  "id": 16,
+  "label": [
+    {
+      "points": [
+        [
+          0,
+          93.14159292035397
+        ],
+        [
+          99.88938053097345,
+          95.57522123893806
+        ],
+        [
+          99.88938053097345,
+          100
+        ],
+        [
+          0,
+          100
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 59,
+  "created_at": "2026-02-01T16:31:47.538666Z",
+  "updated_at": "2026-02-01T16:31:47.538690Z",
+  "lead_time": 18.017
+},
+{
+  "image": "\/data\/upload\/1\/3a02a38f-nangaops-q221-61.jpg",
+  "id": 17,
+  "label": [
+    {
+      "points": [
+        [
+          7.300884955752212,
+          99.77876106194691
+        ],
+        [
+          5.3097345132743365,
+          0.22123893805309736
+        ],
+        [
+          0.16592920353982302,
+          0
+        ],
+        [
+          0.16592920353982302,
+          99.77876106194691
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 60,
+  "created_at": "2026-02-01T16:31:59.887942Z",
+  "updated_at": "2026-02-01T16:31:59.887962Z",
+  "lead_time": 10.966
+},
+{
+  "image": "\/data\/upload\/1\/e6bcb40f-protoryctocephalus-q52-453.jpg",
+  "id": 18,
+  "label": [
+    {
+      "points": [
+        [
+          8.29646017699115,
+          100
+        ],
+        [
+          7.63274336283186,
+          0
+        ],
+        [
+          0.16592920353982302,
+          0.22123893805309736
+        ],
+        [
+          0,
+          99.5575221238938
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 61,
+  "created_at": "2026-02-01T16:32:20.269080Z",
+  "updated_at": "2026-02-01T16:32:20.269096Z",
+  "lead_time": 19.053
+},
+{
+  "image": "\/data\/upload\/1\/c0f02a62-protoryctocephalus-q52-2484-1.jpg",
+  "id": 19,
+  "label": [
+    {
+      "points": [
+        [
+          13.440265486725664,
+          100
+        ],
+        [
+          13.938053097345135,
+          0.22123893805309736
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0.16592920353982302,
+          99.5575221238938
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 62,
+  "created_at": "2026-02-01T16:32:35.680318Z",
+  "updated_at": "2026-02-01T16:32:35.680329Z",
+  "lead_time": 14.069
+},
+{
+  "image": "\/data\/upload\/1\/69437775-protoryctocephalus-qm2328.jpg",
+  "id": 20,
+  "label": [
+    {
+      "points": [
+        [
+          12.776548672566374,
+          99.5575221238938
+        ],
+        [
+          12.444690265486727,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          99.5575221238938
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 63,
+  "created_at": "2026-02-01T16:32:53.290825Z",
+  "updated_at": "2026-02-01T16:32:53.290848Z",
+  "lead_time": 16.447
+},
+{
+  "image": "\/data\/upload\/1\/0a5985c1-Ptychoparid-q945m-67-1.jpg",
+  "id": 21,
+  "label": [
+    {
+      "points": [
+        [
+          0.16592920353982302,
+          88.71681415929203
+        ],
+        [
+          99.88938053097345,
+          89.60176991150442
+        ],
+        [
+          99.72345132743364,
+          99.77876106194691
+        ],
+        [
+          0,
+          100
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 64,
+  "created_at": "2026-02-01T16:33:07.588571Z",
+  "updated_at": "2026-02-01T16:33:07.588588Z",
+  "lead_time": 12.966
+},
+{
+  "image": "\/data\/upload\/1\/e521c5f9-redlichia-q51-98.jpg",
+  "id": 22,
+  "label": [
+    {
+      "points": [
+        [
+          2.6548672566371683,
+          99.77876106194691
+        ],
+        [
+          1.825221238938053,
+          0.22123893805309736
+        ],
+        [
+          0.16592920353982302,
+          0
+        ],
+        [
+          0.16592920353982302,
+          100
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 65,
+  "created_at": "2026-02-01T16:33:22.850380Z",
+  "updated_at": "2026-02-01T16:33:22.850403Z",
+  "lead_time": 14.227
+},
+{
+  "image": "\/data\/upload\/1\/4ac18c32-redlichia-q51-1140.jpg",
+  "id": 23,
+  "label": [
+    {
+      "points": [
+        [
+          2.9867256637168142,
+          100
+        ],
+        [
+          3.1526548672566372,
+          0.22123893805309736
+        ],
+        [
+          0,
+          0.22123893805309736
+        ],
+        [
+          0,
+          100
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 66,
+  "created_at": "2026-02-01T16:33:41.165012Z",
+  "updated_at": "2026-02-01T16:33:41.165026Z",
+  "lead_time": 16.991
+},
+{
+  "image": "\/data\/upload\/1\/47b8f81d-redlichia-qm114.jpg",
+  "id": 24,
+  "label": [
+    {
+      "points": [
+        [
+          1.991150442477876,
+          99.77876106194691
+        ],
+        [
+          2.6548672566371683,
+          0
+        ],
+        [
+          0.16592920353982302,
+          0
+        ],
+        [
+          0,
+          99.5575221238938
+        ]
+      ],
+      "closed": true,
+      "polygonlabels": [
+        "Regla"
+      ],
+      "original_width": 1600,
+      "original_height": 1200
+    }
+  ],
+  "annotator": 1,
+  "annotation_id": 67,
+  "created_at": "2026-02-01T16:33:53.168304Z",
+  "updated_at": "2026-02-01T16:33:53.168324Z",
+  "lead_time": 10.588
+}
+]
