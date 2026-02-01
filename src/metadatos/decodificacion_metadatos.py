@@ -25,102 +25,73 @@ Estructura General: [Excavación y Profundidad]-[Número de Trilobite]-[Número 
 import os
 import pandas as pd
 import numpy as np
+import re
 
 def main():
-    # --- CONFIGURACIÓN DE RUTAS ---
-    # Obtener la ruta del directorio donde está este script
     directorio_base = os.path.dirname(os.path.abspath(__file__))
-    
-    # Ruta a la carpeta 'data'
-    RUTA_CARPETA_DATA = os.path.join(directorio_base, 'data')
-    
-    # Ruta para guardar el CSV
-    RUTA_CSV_SALIDA = os.path.join(directorio_base, 'metadatos_imagenes.csv')
+    RUTA_CARPETA_DATA = os.path.abspath(os.path.join(directorio_base, '..', '..', 'data'))
+    RUTA_CSV_SALIDA = os.path.join(directorio_base, 'metadatos_fosiles.csv')
 
-    print(f"Buscando imágenes recursivamente en: {RUTA_CARPETA_DATA}")
-
-    # Verificar que la carpeta data existe
     if not os.path.exists(RUTA_CARPETA_DATA):
-        print(f"Error: No se encuentra la carpeta 'data' en {directorio_base}")
+        print(f"Error: No existe la carpeta {RUTA_CARPETA_DATA}")
         return
 
-    # --- 1. RECOLECCIÓN DE ARCHIVOS (RECURSIVA) ---
-    datos_imagenes = []
+    datos = []
 
-    # os.walk recorre el árbol de directorios
-    # root: la ruta de la carpeta actual que se está explorando
-    # dirs: lista de subcarpetas en 'root'
-    # files: lista de archivos en 'root'
     for root, dirs, files in os.walk(RUTA_CARPETA_DATA):
         for nombre_archivo in files:
-            # Filtro de extensiones
             if nombre_archivo.lower().endswith(('.png', '.jpg', '.jpeg')):
+                # --- MEJORA 1: Identificar especie correctamente ---
+                # Obtenemos la ruta relativa desde 'data/'
+                rel_path = os.path.relpath(root, RUTA_CARPETA_DATA)
+                # La primera carpeta en la ruta relativa es la especie
+                especie = rel_path.split(os.sep)[0]
                 
-                ruta_completa = os.path.join(root, nombre_archivo)
-                
-                # Extraemos el nombre de la especie basándonos en la carpeta que contiene la imagen
-                nombre_especie = os.path.basename(root)
+                # Si el archivo está suelto en 'data/', rel_path será '.'
+                if especie == '.': 
+                    especie = "Desconocida"
 
-                datos_imagenes.append({
+                ruta_completa = os.path.join(root, nombre_archivo)
+                nombre_base = os.path.splitext(nombre_archivo)[0]
+                
+                # --- MEJORA 2: Split robusto ---
+                partes = nombre_base.split('-')
+                
+                # Inicializar variables por defecto
+                exc_prof, num_trilobite, num_foto = np.nan, np.nan, np.nan
+                
+                # Asignación según lo que exista
+                if len(partes) >= 1: exc_prof = partes[0]
+                if len(partes) >= 2: num_trilobite = partes[1]
+                if len(partes) >= 3: num_foto = partes[2]
+
+                # --- MEJORA 3: Regex más específico ---
+                # Separa letras iniciales de los números siguientes
+                match = re.match(r'^([a-zA-Z]+)(.*)$', str(exc_prof))
+                if match:
+                    excavacion = match.group(1)
+                    profundidad = match.group(2)
+                else:
+                    excavacion, profundidad = exc_prof, np.nan
+
+                datos.append({
                     'nombre_archivo': nombre_archivo,
-                    'especie': nombre_especie,
+                    'especie': especie,
+                    'excavacion': excavacion,
+                    'profundidad': profundidad,
+                    'num_trilobite': num_trilobite,
+                    'num_foto': num_foto if num_foto else "1", # Asumir 1 si no hay
                     'ruta_completa': ruta_completa
                 })
 
-    total_imgs = len(datos_imagenes)
-    print(f"Total de imágenes encontradas: {total_imgs}")
-
-    if total_imgs == 0:
-        print("No se encontraron imágenes para procesar.")
-        return
-
-    # Crear el DataFrame inicial
-    df_metadatos = pd.DataFrame(datos_imagenes)
-
-    # --- 2. PROCESAMIENTO Y LIMPIEZA ---
+    df = pd.DataFrame(datos)
     
-    # Eliminar la extensión del archivo para facilitar el parsing
-    df_metadatos['nombre_base'] = df_metadatos['nombre_archivo'].str.rsplit('.', n=1).str[0]
+    # Limpieza final: convertir a string y quitar posibles espacios
+    for col in ['excavacion', 'profundidad', 'num_trilobite']:
+        df[col] = df[col].astype(str).str.strip()
 
-    # Dividir la cadena por el guion '-'
-    partes = df_metadatos['nombre_base'].str.split('-', expand=True)
-
-    # --- 3. EXTRACCIÓN: EXCAVACIÓN Y PROFUNDIDAD ---
-    
-    # Obtenemos la primera parte de la división (ej. 'q52', 'qm52', 'qx')
-    primera_parte = partes[0].copy()
-
-    # Regex para separar letras iniciales (excavación) de números/corchetes (profundidad)
-    regex_pattern = r'^([a-zA-Z\[\]]+)(.*)$'
-    extraccion = primera_parte.str.extract(regex_pattern, expand=True)
-
-    df_metadatos['excavacion'] = extraccion[0]
-    df_metadatos['profundidad'] = extraccion[1].fillna('') 
-
-    # Si la profundidad es un valor vacío,toda la primera parte es la excavación (ej. 'qx')
-    mask_vacia = df_metadatos['profundidad'] == ''
-    df_metadatos.loc[mask_vacia, 'profundidad'] = primera_parte[mask_vacia].str.replace(regex_pattern, '', regex=True)
-
-    # --- 4. EXTRACCIÓN: TRILOBITE Y NÚMERO DE FOTO ---
-    
-    # El segundo elemento de la división por '-' es siempre el 'num_trilobite'
-    df_metadatos['num_trilobite'] = partes[1].copy()
-
-    # El tercer elemento de la división por '-' es el 'num_foto' (si aparece)
-    df_metadatos['num_foto'] = partes[2].fillna(np.nan).copy()
-
-    # --- 5. GUARDADO ---
-    
-    # Reordenamos las columnas y ordenamos por especie y nombre de archivo
-    cols_ordenadas = ['nombre_archivo', 'especie', 'excavacion', 'profundidad', 'num_trilobite', 'num_foto', 'ruta_completa']
-    df_final = df_metadatos[cols_ordenadas]
-    df_final = df_final.sort_values(by=['especie', 'nombre_archivo'])
-
-    try:
-        df_final.to_csv(RUTA_CSV_SALIDA, index=False)
-        print(f"\nCSV exportado exitosamente a: {RUTA_CSV_SALIDA}")
-    except Exception as e:
-        print(f"\nError al guardar el CSV: {e}")
+    df.to_csv(RUTA_CSV_SALIDA, index=False)
+    print(f"Procesadas {len(df)} imágenes. CSV guardado en: {RUTA_CSV_SALIDA}")
 
 if __name__ == "__main__":
     main()
