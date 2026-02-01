@@ -44,6 +44,10 @@ data/
 *.pth
 *.pth.1
 
+# Python
 /__pycache__/
 __pycache__/
 .ipynb_checkpoints
+
+# Archivos antiguos (contienen _old)
+*_old*
