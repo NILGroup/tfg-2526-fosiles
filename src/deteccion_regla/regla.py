@@ -3,7 +3,6 @@ import cv2
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 import torch
-from segmentacion import sam
 
 def definir_cajas(w, h, margin_pixel=100):
     """
@@ -134,24 +133,20 @@ def calcular_rectangularidad(mask):
     return rectangularity, aspect_ratio
 
 def es_regla_valida(best_mask, best_score, score_minimo, umbral_rectangularidad=0.70):
-    # Check A: Score final aceptable
-    if best_score < score_minimo:
-        print(f"ALERTA: No se detectó una regla válida. Score (<{score_minimo}): {best_score:.3f}")
-        return False
-    
-    # Check B: Rectangularidad
+    # --- Check A: Rectangularidad ---
     if isinstance(best_mask, torch.Tensor):
         best_mask = best_mask.cpu().numpy()
     
     rect_score, aspect_ratio = calcular_rectangularidad(best_mask)
-    
-    print(f"Análisis Geométrico -> Rectangularidad: {rect_score:.2f} | Alargamiento: {aspect_ratio:.1f}")
 
-    # Condición 1: Debe parecerse a un rectángulo (Umbral tipico 0.7 - 0.9)
-    # Condición 2: Debe ser mínimamente alargado (Una regla no es un cuadrado perfecto 1:1)
     if rect_score < umbral_rectangularidad:
-        print(f"ALERTA: El objeto detectado no es rectangular (Rectangularidad (<{umbral_rectangularidad}): {rect_score:.2f}). Se descarta.")
+        print(f"El objeto detectado no es rectangular (Rectangularidad (<{umbral_rectangularidad}): {rect_score:.2f}). Se descarta.")
         return False
+    
+    # --- Check B: Score final aceptable ---
+    # if best_score < score_minimo:
+    #     print(f"ALERTA: No se detectó una regla válida. Score (<{score_minimo}): {best_score:.3f}")
+    #     return False
     
     return True
 
@@ -211,5 +206,6 @@ def detectar_regla(ruta_imagen, predictor, margin_pixel = 100, score_minimo = 0.
     if es_regla_valida(best_mask, best_score, score_minimo):
         return image, best_mask, best_score, True, margin_pixel
     else:
-        print("ERROR - Regla no detectada con la confianza suficiente.")
-        return image, best_mask, best_score, False, margin_pixel
+        print("ERROR - Regla no detectada con la confianza suficiente. Se devuelve una máscara vacía.")
+        empty_mask = np.zeros((h, w), dtype=np.uint8)
+        return image, empty_mask, best_score, False, margin_pixel

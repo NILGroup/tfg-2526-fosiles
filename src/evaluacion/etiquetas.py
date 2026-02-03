@@ -23,6 +23,16 @@ class ProcesadorEtiquetas:
         # Aquí almacenaremos la lista de diccionarios
         self.datos_procesados = []
 
+    def _normalizar_nombre_ls(self, nombre):
+            """
+            Elimina caracteres conflictivos que Label Studio suele borrar o sustituir.
+            Adapta esta lista si descubres que LS borra más cosas (como paréntesis).
+            """
+            # Reemplazamos por vacío '' los caracteres que LS elimina
+            for char in ['[', ']', '@']:
+                nombre = nombre.replace(char, '')
+            return nombre
+
     def _crear_diccionario_busqueda(self):
         """
         Crea un diccionario donde la clave es una TUPLA: (especie, nombre_archivo)
@@ -35,9 +45,15 @@ class ProcesadorEtiquetas:
             df['especie'] = df['especie'].astype(str).str.strip()
             df['nombre_archivo'] = df['nombre_archivo'].astype(str).str.strip()
             
-            # Usamos una lista de columnas en set_index para crear un MultiIndex
-            # El to_dict('index') creará claves tipo: ('duyunaspis', 'q52-228.jpg')
-            mapa = df.set_index(['especie', 'nombre_archivo']).to_dict('index')
+            mapa = {}
+            for _, row in df.iterrows():
+                especie = row['especie']
+                nombre_original = row['nombre_archivo']
+
+                nombre_clave = self._normalizar_nombre_ls(nombre_original)
+                
+                # Usamos una lista de columnas en set_index para crear un MultiIndex
+                mapa[(especie, nombre_clave)] = row.to_dict()
             
             print(f"Diccionario maestro creado con {len(mapa)} entradas únicas (Especie + Nombre).")
             return mapa
@@ -46,30 +62,34 @@ class ProcesadorEtiquetas:
 
     def _extraer_info_nombre(self, path_label_studio):
         """
-        Parsea el nombre del archivo de Label Studio para extraer especie y nombre original.
+        Parsea el nombre del archivo de Label Studio.
         
-        Formato esperado en Label Studio: "ID-especie-nombre_original.jpg"
-        Ejemplo: "15-duyunaspis-foto1.jpg"
+        Entrada LS: "15-duyunaspis-q521232.jpg" (Original era q52-[123]@2.jpg)
+        Salida: ("duyunaspis", "q521232.jpg") -> Esta será la clave de búsqueda.
         """
-        nombre_base = os.path.basename(path_label_studio)
+        # decodificar URL por si acaso (ej: %20 -> espacio)
+        from urllib.parse import unquote
+        nombre_base = unquote(os.path.basename(path_label_studio))
         
-        # 1. Eliminar el prefijo ID de Label Studio (si existe)
-        # Buscamos el primer guion que separa el ID del resto
+        # 1. Eliminar el prefijo ID de Label Studio
         if '-' in nombre_base:
-            # Si el nombre es '15-duyunaspis-foto1.jpg', esto devuelve 'duyunaspis-foto1.jpg'
-            # Asumimos que el ID es siempre numérico o lo primero antes del guion
+            # Separamos en el primer guion: "15", "duyunaspis-resto.jpg"
             resto = nombre_base.split('-', 1)[1]
         else:
             resto = nombre_base
 
-        # 2. Separar Especie y Nombre de Archivo
-        # El formato que definiste es: "especie-nombre_original.jpg"
+        # 2. Separar Especie y Nombre
+        # Buscamos el formato "especie-nombre_limpio.jpg"
         if '-' in resto:
-            especie, nombre_original = resto.split('-', 1)
-            return especie, nombre_original
+            especie, nombre_ls = resto.split('-', 1)
+            
+            # Aseguramos que el nombre extraído también pase por normalización 
+            # (aunque ya debería venir limpio, es doble seguridad)
+            nombre_final = self._normalizar_nombre_ls(nombre_ls)
+            
+            return especie, nombre_final
         else:
-            # Si no hay guion, no podemos separar. Retornamos tal cual para intentar buscarlo (fallará probablemente)
-            return None, resto
+            return None, self._normalizar_nombre_ls(resto)
 
     def _convertir_a_ruta_relativa(self, ruta_absoluta):
         """
@@ -85,9 +105,13 @@ class ProcesadorEtiquetas:
         # Si no encuentra '/data/', devuelve la ruta tal cual o maneja el error
         return ruta_absoluta
 
-    def labelstudio_poly_to_mask(self, label_data):
+    def poly_to_mask(self, label_data):
         """
         Convierte polígonos de Label Studio a máscara binaria (NumPy).
+
+        Args:
+        label_data: El objeto del json.
+        image_shape: Tupla (H, W) necesaria si no hay etiquetas en el JSON (no hay regla visible).
         """
         try:
             # Lógica para extraer datos según estructura de Label Studio
@@ -121,6 +145,23 @@ class ProcesadorEtiquetas:
         cv2.fillPoly(mask, [pts_array], color=1)
         
         return mask
+    
+    def _macara_vacia(self, ruta_abs, nombre_real):
+        if os.path.exists(ruta_abs):
+            # Leemos la imagen solo para obtener dimensiones (flags=IMREAD_UNCHANGED es rápido)
+            # Ojo: cv2.imread devuelve (H, W, C)
+            img_temp = cv2.imread(ruta_abs) 
+            if img_temp is not None:
+                h, w = img_temp.shape[:2]
+                mask_gt = np.zeros((h, w), dtype=np.uint8)
+                print(f"Info: Imagen sin etiquetas {nombre_real}. Creada máscara vacía ({w}x{h}).")
+                return mask_gt
+            else:
+                print(f"Error: No se pudo leer imagen en disco: {ruta_abs}")
+                return None
+        else:
+            print(f"Error: Ruta no encontrada para backup de dimensiones: {ruta_abs}")
+            return None
 
     def procesar_etiquetas(self):
         """
@@ -156,15 +197,18 @@ class ProcesadorEtiquetas:
                 if not meta:
                     print(f"No encontrado en CSV: Especie='{especie_detectada}' | Archivo='{nombre_archivo_real}'")
                     continue
-                
-                # 4. Generar Máscara GT
-                mask_gt = self.labelstudio_poly_to_mask(item)
-                if mask_gt is None:
-                    continue
 
-                # 5. Ruta Relativa
+                # 4. Ruta Relativa
                 ruta_abs = meta['ruta_completa']
                 ruta_rel = self._convertir_a_ruta_relativa(ruta_abs)
+                
+                # 5. Generar Máscara GT
+                mask_gt = self.poly_to_mask(item) # None si la etiqueta es vacía
+
+                if mask_gt is None:
+                    mask_gt = self._macara_vacia(ruta_abs, nombre_archivo_real)
+                    if mask_gt is None:
+                        continue
 
                 # 6. Guardar
                 registro = {
