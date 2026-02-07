@@ -1,0 +1,469 @@
+from segment_anything import sam_model_registry
+from segment_anything import SamAutomaticMaskGenerator, SamPredictor
+import torch
+import cv2
+import matplotlib.pyplot as plt
+import numpy as np
+import os
+
+"""
+NOTA: para instalar la librería segment_anything, recomendamos seguir las intrucciones de 
+instalación de su repositorio de GitHub: https://github.com/facebookresearch/segment-anything
+"""
+
+class TrilobiteSegmenter:
+    """
+    Clase para la segmentación de fósiles de trilobites utilizando Segment Anything Model (SAM).
+
+    """
+
+    # --- Métodos inicializadores ---
+
+    def __init__(self, checkpoint_path="sam_vit_h_4b8939.pth", model_type="vit_h", device=None):
+        """
+        Docstring for __init__
+        
+        :param checkpoint_path: Ruta a los pesos del modelo (por defecto 'sam_vit_h_4b8939.pth').
+        :param model_type: Modelo a utilizar (por defecto 'vit_h').
+        :param device: Indica si se va a ejecutar en cpu o gpu.
+        """
+        self.device = device if device else ("cuda" if torch.cuda.is_available() else "cpu")
+        self.checkpoint_path = checkpoint_path
+        self.model_type = model_type
+        
+        # Atributos perezosos (Lazy loading) - solo se inicializan si se usan
+        self.model = None
+        self.mask_generator = None
+        self.predictor = None
+        
+        self._cargar_modelo()
+
+    def _cargar_modelo(self):
+        """
+        Carga el modelo SAM a partir de los pesos que deben haber sido
+        previemente descargados y lo mueve al dispositivo configurado.
+        """
+        if not os.path.exists(self.checkpoint_path):
+            raise FileNotFoundError(f"No se encontró el checkpoint en {self.checkpoint_path}. "
+                                    "Descárgalo con: wget https://dl.fbaipublicfiles.com/segment_anything/sam_vit_h_4b8939.pth")
+        
+        self.model = sam_model_registry[self.model_type](checkpoint=self.checkpoint_path)
+        self.model.to(device=self.device)
+        print(f"Modelo SAM ({self.model_type}) cargado en {self.device}.")
+
+    # --- Generadores ---
+
+    def _get_mask_generator(self, **kwargs):
+        """
+        Devuelve una instancia de SamAutomaticMaskGenerator.
+        
+        :param kwargs: Parámetros opcionales para configurar el generador.
+        """
+        if self.mask_generator is None:
+            self.mask_generator = SamAutomaticMaskGenerator(self.model, **kwargs)
+        return self.mask_generator
+
+    def _get_predictor(self):
+        """
+        Devuelve una instancia de SamPredictor.
+        """
+        if self.predictor is None:
+            self.predictor = SamPredictor(self.model)
+        return self.predictor
+    
+    # --- Métodos Auxiliares ---
+
+    def procesar_imagen(self, image_path):
+        """
+        Carga la imagen si es necesario y la devuelve.
+        
+        :param image_path: Ruta a una imagen.
+        """
+        if isinstance(image_path, str):
+            image = cv2.imread(image_path)
+            if image is None:
+                raise ValueError(f"No se pudo cargar la imagen en {image_path}")
+            image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        else:
+            image = image_path
+        return image
+    
+    # --- Métodos Principales - SAM Generator ---
+    
+    def generar_mascaras_automaticas(self, image_path, **kwargs):
+        """
+        Genera máscaras de forma automática sobre una imagen con el `SamAutomaticMaskGenerator`.
+        
+        :param image_path: Ruta de la imagen.
+        :param **kwargs: Parámetros opcionales para personalizar el valor de los hiperparámetros de SAM.
+        :returns masks: Lista de diccionarios con las máscaras generadas.
+        """
+        mask_generator = self._get_mask_generator(**kwargs)
+        try:
+            # Cargar imagen
+            image = self.procesar_imagen(image_path)
+
+            # Generar máscaras
+            print("Generando máscaras automáticas...")
+            masks = mask_generator.generate(image) # genera las máscaras con SAM
+            print(f"Se han generado {len(masks)} máscaras totales.")
+
+            return masks
+        except Exception as e:
+            print(f"Error procesando {image_path}: {e}")
+            return None
+        
+    def aislar_trilobite(self, masks, image_path, image=None):
+        """
+        A partir de todas las máscaras generadas, filtra la más precisa para
+        delimitar el fósil de trilobite completo por tamaño y posición dentro de la imagen.
+        
+        :param image_path: Ruta de la imagen.
+        :param masks: Máscaras generadas (list of dict).
+        :returns image: Imagen.
+        :returns best_mask: Mejor máscara encontrada.
+        """
+
+        # Cargar imagen
+        image = self.procesar_imagen(image_path)
+
+        # --- LÓGICA DE FILTRADO ---
+        height, width, _ = image.shape
+        area_total = height * width
+        center_point = np.array([width/2, height/2])
+
+        candidato_cuerpo = None
+        max_score = -1
+
+        for m in masks:
+            mask_area = m['area']
+            x, y, bw, bh = m['bbox']
+
+            # Descartar si la máscara toca los bordes de la imagen (con un margen de 2px)
+            if (x <= 2) or (y <= 2) or ((x + bw) >= width - 2) or ((y + bh) >= height - 2):
+                continue # Se salta esta iteración
+
+            # Heurística: máscaras grandes y centradas
+
+            # Calcula la distancia del centro de la máscara al centro de la imagen
+            box_center = np.array([x + bw/2, y + bh/2])
+            dist_to_center = np.linalg.norm(box_center - center_point)
+
+            # El trilobite debe ocupar una parte significativa pero no toda la imagen
+            if (area_total * 0.20) < mask_area < (area_total * 0.70):
+                score = mask_area / (dist_to_center + 1) # +1 para evitar div/0
+                if score > max_score:
+                    max_score = score
+                    candidato_cuerpo = m
+
+        # Si no se encuentra ninguna máscara candidata, devuelve una vacía
+        if candidato_cuerpo is None:
+            best_mask = np.zeros((height, width), dtype=bool)
+            return image, best_mask
+
+        best_mask = candidato_cuerpo
+        return image, best_mask
+    
+    def segmentar_detalles(self, image, masks, best_mask=None):
+        """
+        Separa las máscaras internas en macro y micro estructuras.
+        
+        :param image: Imagen.
+        :param masks: Máscaras generadas por SAM.
+        :param best_mask: Opcional. Mejor máscara encontrada para aislar el trilobite.
+        """
+        # --- PASO 1: Aislar el CUERPO ---
+        if best_mask is None:
+            image, best_mask = self.aislar_trilobite(masks, None, image)
+        else:
+            candidato_cuerpo = best_mask
+        
+        # --- PASO 2: Segmentos internos ---
+        area_cuerpo = candidato_cuerpo['area']
+        mask_cuerpo_bits = candidato_cuerpo['segmentation'] 
+
+        segmentos_macro = []
+        segmentos_micro = []
+
+        umbral_size = 0.035 * area_cuerpo # > 3.5%
+        
+        for ann in masks:
+            if ann is candidato_cuerpo: 
+                continue
+
+            # Filtro por tamaño relativo al cuerpo
+            if ann['area'] < (area_cuerpo * 0.001) or ann['area'] > (area_cuerpo * 0.95):
+                continue
+
+            # Verificamos qué porcentaje del segmento cae dentro del cuerpo
+            
+            # Intersección: píxeles donde ambos son True
+            intersection = np.logical_and(ann['segmentation'], mask_cuerpo_bits)
+            intersection_area = np.sum(intersection)
+            
+            # Ratio de coincidencia: (Intersección / Área del segmento)
+            # Si es 1.0, está totalmente dentro. Si es 0.0, está totalmente fuera.
+            ratio_dentro = intersection_area / ann['area']
+            
+            if ratio_dentro > 0.90: # Se permite cierto margen de error en bordes
+                if ann['area'] > umbral_size:
+                    segmentos_macro.append(ann)
+                else:
+                    segmentos_micro.append(ann)
+
+        return segmentos_macro, segmentos_micro
+    
+    # --- Métodos Principales - SAM Predictor ---
+
+    def seleccionar_mejor_mascara(self, masks):
+        """
+        De las máscaras generadas por Sam Predictor, selecciona la mejor basado en una serie de métricas.
+        
+        :param masks: NumPy Arrat de las máscaras generadas con shape (N, H, W). N es el número de máscaras generadas.
+        """
+        best_idx = 0
+        max_solidity = -float('inf')
+        solidity_values = []
+        
+        for i, mask in enumerate(masks):
+            # Convertir máscara a formato OpenCV (uint8)
+            mask_uint8 = (mask.astype(np.uint8)) * 255
+
+            # Cálculo del contorno
+            contornos, _ = cv2.findContours(mask_uint8, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            if not contornos:
+                continue
+            cnt = max(contornos, key=cv2.contourArea)
+            
+            # --- MÉTRICA: SOLIDEZ ---
+            area = cv2.contourArea(cnt)
+            hull = cv2.convexHull(cnt)
+            hull_area = cv2.contourArea(hull)
+            solidity = float(area) / hull_area if hull_area > 0 else 0
+            solidity_values.append(solidity)
+            
+            if solidity > max_solidity:
+                max_solidity = solidity
+                best_idx = i
+                
+        return masks[best_idx], max_solidity, solidity_values
+
+    def segmentar_por_caja(self, image_path, box=None):
+        """
+        Usa un box prompt como input de SAM. Se devuelven 3 máscaras.
+
+        :param image_path: image_path: Ruta de la imagen.
+        :param box: Opcional. Input box.
+        :returns image: Imagen.
+        :returns masks: NumPy Arrat de las máscaras generadas con shape (3, H, W).
+        :returns box: Caja usada como prompt.
+        :returns scores: Score asociado a cada máscara generada.
+        """
+        # Cargar imagen
+        image = self.procesar_imagen(image_path)
+        h_orig, w_orig, _ = image.shape
+
+        # Cargar SamPredictor
+        predictor = self._get_predictor()
+        predictor.set_image(image)
+
+        if box is None:
+            # Definimos una caja (bbox) que cubra la parte central de la imagen
+            cx, cy = w_orig // 2, h_orig // 2 # Calcula el centro de la imagen
+            scale_w, scale_h = 0.65, 0.8 # Tamaño de la caja basado en porcentajes
+            bw, bh = w_orig * scale_w, h_orig * scale_h # Ancho y alto de la caja
+            box = np.array([cx - bw/2, cy - bh/2, cx + bw/2, cy + bh/2])
+        
+        # Genera máscaras acordes al input dado
+        masks, scores, logits = predictor.predict(
+            box=box[None, :], # SAM espera la caja con una dimensión extra (1, 4)
+            multimask_output=True # Se devuelven 3 máscaras
+        )
+
+        # # Se retorna la máscara con mayor área de las propuestas
+        # areas = [np.sum(m) for m in masks]
+        # best_idx = np.argmax(areas)
+
+        return image, masks, box, scores
+    
+    # --- Visualización ---
+
+    @staticmethod
+    def visualizar(image, masks, box=None, title="Resultado de Segmentación"):
+        """
+        Visualizador de máscaras superpuestas sobre la imagen. 
+        - Si 'masks' es una lista: muestra todas las máscaras.
+        - Si 'masks' es una sola máscara: la resalta y muestra box/prompt si existen.
+
+        :param image: Imagen.
+        :param masks: Máscaras generadas por SAM.
+        :param box: Opcional. Bounding box de la máscara.
+        :param title: Opcional. Título del gráfico.
+        """
+        fig, axs = plt.subplots(1, 2, figsize=(14, 10))
+
+        axs[0].imshow(image)
+        axs[0].set_title("Imagen Original")
+        axs[0].axis("off")
+
+        axs[1].imshow(image)
+        h, w = image.shape[:2]
+
+        # Caso A: Lista de múltiples máscaras (Automatic Mask Generator)
+        if isinstance(masks, list):
+            if len(masks) > 0:
+                sorted_anns = sorted(masks, key=(lambda x: x['area']), reverse=True)
+                img_overlay = np.zeros((image.shape[0], image.shape[1], 4))
+                for ann in sorted_anns:
+                    m = ann['segmentation']
+                    color = np.concatenate([np.random.random(3), [0.35]])
+                    img_overlay[m] = color
+                axs[1].imshow(img_overlay)
+
+        # Caso B: Una sola máscara (Predictor o filtro)
+        else:
+            # Extraer matriz si es un diccionario
+            mask_array = masks['segmentation'] if isinstance(masks, dict) else masks
+            img_overlay = np.zeros((image.shape[0], image.shape[1], 4))
+            img_overlay[mask_array] = [0.0, 0.8, 1.0, 0.5] # Cyan
+            axs[1].imshow(img_overlay)
+
+            # Dibujar Box si se proporciona
+            if box is not None:
+                x1, y1, x2, y2 = box
+                rect = plt.Rectangle((x1, y1), x2-x1, y2-y1, edgecolor='lime', facecolor='none', lw=2)
+                axs[1].add_patch(rect)
+            elif isinstance(masks, dict) and 'bbox' in masks:
+                x, y, w, h = masks['bbox']
+                rect = plt.Rectangle((x, y), w, h, edgecolor='lime', facecolor='none', lw=2)
+                axs[1].add_patch(rect)
+
+        plt.title(title)
+        plt.axis("off")
+        plt.show()
+
+    @staticmethod
+    def visualizar_mascara(image, mask, draw_bbox=False, draw_prompt=False):
+        """
+        Muestra una máscara específica sobre la imagen original.
+        Compatible con el output de SamAutomaticMaskGenerator (dict) o SamPredictor (np.array).
+        
+        :param image: Imagen original (NumPy array).
+        :param mask: Máscara a mostrar (puede ser el diccionario de SAM o una matriz booleana).
+        :param draw_bbox: Booleano para dibujar el cuadro delimitador (solo si mask es dict).
+        :param draw_prompt: Booleano para dibujar el punto semilla (solo si mask es dict).
+        """
+        # Variables para dibujo opcional
+        bbox_data = None
+        prompt_point = None
+
+        # Si 'mask' es el diccionario crudo de SAM, extraemos la matriz y metadatos
+        if isinstance(mask, dict):
+            bbox_data = mask.get('bbox') # [x, y, w, h]
+            prompt_point = mask.get('point_coords')
+            mask_array = mask['segmentation']
+        else:
+            mask_array = mask
+
+        plt.figure(figsize=(14, 10))
+
+        # ---- Subplot 1: Imagen original ----
+        plt.subplot(1, 2, 1)
+        plt.imshow(image)
+        plt.title("Imagen original")
+        plt.axis("off")
+
+        # ---- Subplot 2: Imagen con máscara superpuesta ----
+        plt.subplot(1, 2, 2)
+        plt.imshow(image)
+
+        # Crear capa de color para la máscara (Cian con 40% de opacidad)
+        img_mask = np.zeros((mask_array.shape[0], mask_array.shape[1], 4))
+        img_mask[mask_array] = [0.0, 0.8, 1.0, 0.4] 
+        plt.imshow(img_mask)
+
+        # Dibujar Bounding Box si se solicita y hay datos
+        if draw_bbox and bbox_data is not None:
+            x, y, w, h = bbox_data
+            rect = plt.Rectangle((x, y), w, h, edgecolor='lightgreen', facecolor='none', lw=2, label='BBox')
+            plt.gca().add_patch(rect)
+
+        # Dibujar el punto del Prompt (Seed Point) si se solicita
+        if draw_prompt and prompt_point is not None:
+            # Tomamos el primer punto si hay varios
+            pts = prompt_point[0] if isinstance(prompt_point[0], (list, np.ndarray)) else prompt_point
+            plt.scatter(pts[0], pts[1], color='red', marker='*', s=200, label='Prompt Point', zorder=10)
+
+        plt.title("Segmentación Resultante")
+        plt.axis("off")
+        plt.show()
+
+    @staticmethod
+    def _overlay_masks(ax, anns):
+        """
+        Docstring for _overlay_masks
+        
+        :param ax: Ax de la figura.
+        :param anns: Lista de máscaras.
+        """
+        if not anns: return
+        sorted_anns = sorted(anns, key=(lambda x: x['area']), reverse=True)
+        img = np.zeros((sorted_anns[0]['segmentation'].shape[0], sorted_anns[0]['segmentation'].shape[1], 4))
+        for ann in sorted_anns:
+            m = ann['segmentation']
+            color = np.concatenate([np.random.random(3), [0.5]])
+            img[m] = color
+        ax.imshow(img)
+
+    @staticmethod
+    def _get_ghost_mask(mask_dict):
+        """
+        Devuelve una "máscara fantasma" para mejorar la visualización de las máscaras.
+        
+        :param mask_dict: Máscara en formato diccioanrio.
+        """
+        m = mask_dict['segmentation']
+        ghost = np.zeros((m.shape[0], m.shape[1], 4))
+        ghost[m] = [1, 1, 1, 0.15]
+        return ghost
+
+    @staticmethod
+    def visualizar_detalles(image, cuerpo, macro, micro):
+        """Visualiza 4 paneles: la imagen original, el segmento que aisla el trilobite,
+        los segmentos macro y los segmentos micro.
+        Utiliza este método para visualizar los resultados de la función `segmentar_detalles`.
+        
+        :param image: Imagen.
+        :param cuerpo: Máscara que aisla el trilobite completo.
+        :param macro: Lista de máscaras macro.
+        :param micro: Lista de máscaras micro.
+        """
+        fig, axs = plt.subplots(1, 4, figsize=(24, 6))
+        
+        # 1. Original
+        axs[0].imshow(image)
+        axs[0].set_title("1. Muestra Original")
+        
+        # 2. Cuerpo
+        axs[1].imshow(image)
+        if cuerpo:
+            TrilobiteSegmenter._overlay_masks(axs[1], [cuerpo])
+        axs[1].set_title("2. Aislamiento Fósil")
+
+        # 3. Macro
+        axs[2].imshow(image)
+        if cuerpo: # Fondo fantasma
+            axs[2].imshow(TrilobiteSegmenter._get_ghost_mask(cuerpo))
+        TrilobiteSegmenter._overlay_masks(axs[2], macro)
+        axs[2].set_title("3. Macro-regiones")
+
+        # 4. Micro
+        axs[3].imshow(image)
+        if cuerpo:
+            axs[3].imshow(TrilobiteSegmenter._get_ghost_mask(cuerpo))
+        TrilobiteSegmenter._overlay_masks(axs[3], micro)
+        axs[3].set_title("4. Detalles Finos")
+
+        for ax in axs: ax.axis('off')
+        plt.tight_layout()
+        plt.show()
