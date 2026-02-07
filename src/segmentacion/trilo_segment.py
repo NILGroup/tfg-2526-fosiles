@@ -215,6 +215,20 @@ class TrilobiteSegmenter:
     
     # --- Métodos Principales - SAM Predictor ---
 
+    @staticmethod
+    def _calcular_solidez(mask_uint8):
+        contornos, _ = cv2.findContours(mask_uint8, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        
+        solidity = 0
+        if contornos:
+            cnt = max(contornos, key=cv2.contourArea)
+            area = cv2.contourArea(cnt)
+            hull = cv2.convexHull(cnt)
+            hull_area = cv2.contourArea(hull)
+            if hull_area > 0:
+                solidity = area / hull_area
+        return solidity
+
     def seleccionar_mejor_mascara(self, masks):
         """
         De las máscaras generadas por Sam Predictor, selecciona la mejor basado en una serie de métricas.
@@ -246,7 +260,93 @@ class TrilobiteSegmenter:
                 max_solidity = solidity
                 best_idx = i
                 
-        return masks[best_idx], max_solidity, solidity_values
+        return masks[best_idx], max_solidity, best_idx, solidity_values
+    
+    def seleccionar_mejor_mascara_ponderada(self, masks, scores, box):
+        """
+        Sistema de votación ponderada para elegir la mejor máscara.
+        Combina: Confianza SAM + Solidez + Penalización de Bordes + Centrado.
+        """
+        x1, y1, x2, y2 = map(int, box)
+        h_img, w_img = masks[0].shape
+        
+        # Ajuste de seguridad para coordenadas
+        x1, x2 = max(0, x1), min(w_img, x2)
+        y1, y2 = max(0, y1), min(h_img, y2)
+
+        # Dimensiones de la caja
+        box_w = x2 - x1
+        box_h = y2 - y1
+        box_center = np.array([x1 + box_w/2, y1 + box_h/2])
+        box_area = box_w * box_h
+        
+        best_idx = 0
+        max_combined_score = -float('inf')
+
+        print(f"\n--- Análisis Multicriterio ---")
+
+        for i, mask in enumerate(masks):
+            # 1. SCORE SAM
+            sam_score = scores[i]
+
+            # 2. SOLIDEZ
+            mask_uint8 = (mask.astype(np.uint8)) * 255
+            solidity = self._calcular_solidez(mask_uint8)
+
+            # 3. PENALIZACIÓN DE BORDE
+            # Recortamos la máscara a la caja
+            crop = mask[y1:y2, x1:x2]
+            if crop.size == 0: continue
+            
+            # Sumamos los píxeles en los 4 bordes del recorte
+            pixels_on_edge = (np.sum(crop[0, :]) + np.sum(crop[-1, :]) + 
+                              np.sum(crop[:, 0]) + np.sum(crop[:, -1]))
+            
+            # Perímetro total de la caja
+            box_perimeter = 2 * (box_w + box_h)
+            
+            # Ratio: % del perímetro de la caja que está tocando la máscara
+            edge_ratio = pixels_on_edge / box_perimeter if box_perimeter > 0 else 0
+            
+            # Penalización exponencial: si toca poco no pasa nada, si toca mucho se penaliza fuerte
+            edge_penalty = edge_ratio ** 0.5  # Raíz cuadrada para ser sensible a toques pequeños
+
+            # 4. PENALIZACIÓN POR DESCENTRADO
+            # Calculamos el centro de masa de la máscara
+            M = cv2.moments(mask_uint8)
+            if M["m00"] != 0:
+                cX = int(M["m10"] / M["m00"])
+                cY = int(M["m01"] / M["m00"])
+                mask_center = np.array([cX, cY])
+                
+                # Distancia normalizada respecto al tamaño de la caja
+                dist = np.linalg.norm(mask_center - box_center)
+                diag_box = np.linalg.norm([box_w, box_h])
+                center_penalty = dist / (diag_box / 2) # 0.0 si está en el centro, 1.0 si está en la esquina
+            else:
+                center_penalty = 1.0
+
+            # --- FÓRMULA PONDERADA ---
+            # Ajustados empíricamente para trilobites:
+            # - SAM Score: 15% (Importante pero no ciego)
+            # - Solidez: 15% (Importante para forma biológica)
+            # - Borde: 60% (Si toca el borde, se penaliza)
+            # - Centro: 10% (Preferencia por máscaras centradas)
+            
+            final_score = (sam_score * 0.15) + \
+                          (solidity * 0.15) - \
+                          (edge_penalty * 0.60) - \
+                          (center_penalty * 0.10)
+
+            print(f"M{i} | SAM: {sam_score:.2f} | Solidez: {solidity:.2f} | "
+                  f"Borde: {edge_ratio:.2%} (Penal: {edge_penalty*1.5:.2f}) | "
+                  f"TOTAL: {final_score:.3f}")
+
+            if final_score > max_combined_score:
+                max_combined_score = final_score
+                best_idx = i
+
+        return masks[best_idx], max_combined_score
 
     def segmentar_por_caja(self, image_path, box=None):
         """
