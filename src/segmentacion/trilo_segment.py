@@ -1,3 +1,44 @@
+"""
+Módulo de Segmentación de Trilobites con Segment Anything Model (SAM).
+
+PROPÓSITO:
+    Este módulo implementa una herramienta especializada para el procesamiento de imágenes 
+    paleontológicas, específicamente fósiles de trilobites. Su objetivo principal es 
+    automatizar la separación del fósil respecto al fondo (matriz rocosa) y analizar 
+    sus estructuras internas (segmentación semántica no supervisada).
+
+FUNCIONAMIENTO:
+    La clase `TrilobiteSegmenter` actúa como un "wrapper" de alto nivel sobre SAM. 
+    No solo ejecuta la inferencia del modelo, sino que aplica lógica de post-procesamiento 
+    basada en heurísticas geométricas para filtrar ruido y mejorar la precisión biológica:
+    - Carga perezosa (Lazy Loading) del modelo para optimizar recursos.
+    - Filtrado por centralidad, tamaño relativo y solidez del objeto.
+    - Sistema de votación ponderada para elegir la mejor máscara basándose en la 
+      coherencia geométrica (evitar formas cóncavas irreales o bordes cortados).
+    - Clasificación de detalles en niveles "Macro" (lóbulos, pigidio, tórax) y 
+      "Micro" (detalles finos, granulación).
+
+FLUJO DE TRABAJO TÍPICO:
+    1. Inicialización:
+       instancia = TrilobiteSegmenter(checkpoint_path="ruta/al/modelo.pth")
+
+    2. Estrategia A - Detección Automática (Discovery):
+       - `generar_mascaras_automaticas()`: SAM escanea toda la imagen.
+       - `aislar_trilobite()`: Selecciona el fósil principal y descarta el fondo.
+       - `segmentar_detalles()`: Analiza la jerarquía interna del fósil encontrado.
+
+    3. Estrategia B - Segmentación Guiada (Prompting):
+       - `segmentar_por_caja()`: El usuario o un algoritmo externo sugiere una caja (bbox).
+       - `seleccionar_mejor_mascara_ponderada()`: El sistema evalúa las 3 propuestas de SAM
+         y elige la más "sólida" y centrada.
+
+    4. Visualización:
+       - Utilizar `visualizar()` o `visualizar_detalles()` para renderizar los resultados.
+
+NOTA: para instalar la librería segment_anything, recomendamos seguir las intrucciones de 
+instalación de su repositorio de GitHub: https://github.com/facebookresearch/segment-anything
+"""
+
 from segment_anything import sam_model_registry
 from segment_anything import SamAutomaticMaskGenerator, SamPredictor
 import torch
@@ -6,22 +47,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 import os
 
-"""
-NOTA: para instalar la librería segment_anything, recomendamos seguir las intrucciones de 
-instalación de su repositorio de GitHub: https://github.com/facebookresearch/segment-anything
-"""
+from typing import Tuple, List, Optional, Union, Any
 
 class TrilobiteSegmenter:
     """
     Clase para la segmentación de fósiles de trilobites utilizando Segment Anything Model (SAM).
-
     """
-
-    # --- Métodos inicializadores ---
 
     def __init__(self, checkpoint_path="sam_vit_h_4b8939.pth", model_type="vit_h", device=None):
         """
-        Docstring for __init__
+        Inicializa el segmentador.
         
         :param checkpoint_path: Ruta a los pesos del modelo (por defecto 'sam_vit_h_4b8939.pth').
         :param model_type: Modelo a utilizar (por defecto 'vit_h').
@@ -38,56 +73,10 @@ class TrilobiteSegmenter:
         
         self._cargar_modelo()
 
-    def _cargar_modelo(self):
-        """
-        Carga el modelo SAM a partir de los pesos que deben haber sido
-        previemente descargados y lo mueve al dispositivo configurado.
-        """
-        if not os.path.exists(self.checkpoint_path):
-            raise FileNotFoundError(f"No se encontró el checkpoint en {self.checkpoint_path}. "
-                                    "Descárgalo con: wget https://dl.fbaipublicfiles.com/segment_anything/sam_vit_h_4b8939.pth")
-        
-        self.model = sam_model_registry[self.model_type](checkpoint=self.checkpoint_path)
-        self.model.to(device=self.device)
-        print(f"Modelo SAM ({self.model_type}) cargado en {self.device}.")
+    # ---------------------------------------------------------
+    # MÉTODOS PÚBLICOS
+    # ---------------------------------------------------------
 
-    # --- Generadores ---
-
-    def _get_mask_generator(self, **kwargs):
-        """
-        Devuelve una instancia de SamAutomaticMaskGenerator.
-        
-        :param kwargs: Parámetros opcionales para configurar el generador.
-        """
-        if self.mask_generator is None:
-            self.mask_generator = SamAutomaticMaskGenerator(self.model, **kwargs)
-        return self.mask_generator
-
-    def _get_predictor(self):
-        """
-        Devuelve una instancia de SamPredictor.
-        """
-        if self.predictor is None:
-            self.predictor = SamPredictor(self.model)
-        return self.predictor
-    
-    # --- Métodos Auxiliares ---
-
-    def procesar_imagen(self, image_path):
-        """
-        Carga la imagen si es necesario y la devuelve.
-        
-        :param image_path: Ruta a una imagen.
-        """
-        if isinstance(image_path, str):
-            image = cv2.imread(image_path)
-            if image is None:
-                raise ValueError(f"No se pudo cargar la imagen en {image_path}")
-            image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-        else:
-            image = image_path
-        return image
-    
     # --- Métodos Principales - SAM Generator ---
     
     def generar_mascaras_automaticas(self, image_path, **kwargs):
@@ -101,7 +90,7 @@ class TrilobiteSegmenter:
         mask_generator = self._get_mask_generator(**kwargs)
         try:
             # Cargar imagen
-            image = self.procesar_imagen(image_path)
+            image = self._cargar_imagen(image_path)
 
             # Generar máscaras
             print("Generando máscaras automáticas...")
@@ -125,7 +114,7 @@ class TrilobiteSegmenter:
         """
 
         # Cargar imagen
-        image = self.procesar_imagen(image_path)
+        image = self._cargar_imagen(image_path)
 
         # --- LÓGICA DE FILTRADO ---
         height, width, _ = image.shape
@@ -214,20 +203,6 @@ class TrilobiteSegmenter:
         return segmentos_macro, segmentos_micro
     
     # --- Métodos Principales - SAM Predictor ---
-
-    @staticmethod
-    def _calcular_solidez(mask_uint8):
-        contornos, _ = cv2.findContours(mask_uint8, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        
-        solidity = 0
-        if contornos:
-            cnt = max(contornos, key=cv2.contourArea)
-            area = cv2.contourArea(cnt)
-            hull = cv2.convexHull(cnt)
-            hull_area = cv2.contourArea(hull)
-            if hull_area > 0:
-                solidity = area / hull_area
-        return solidity
 
     def seleccionar_mejor_mascara(self, masks):
         """
@@ -360,7 +335,7 @@ class TrilobiteSegmenter:
         :returns scores: Score asociado a cada máscara generada.
         """
         # Cargar imagen
-        image = self.procesar_imagen(image_path)
+        image = self._cargar_imagen(image_path)
         h_orig, w_orig, _ = image.shape
 
         # Cargar SamPredictor
@@ -380,11 +355,82 @@ class TrilobiteSegmenter:
             multimask_output=True # Se devuelven 3 máscaras
         )
 
-        # # Se retorna la máscara con mayor área de las propuestas
-        # areas = [np.sum(m) for m in masks]
-        # best_idx = np.argmax(areas)
-
         return image, masks, box, scores
+
+    # ---------------------------------------------------------
+    # MÉTODOS INTERNOS (Privados)
+    # ---------------------------------------------------------
+
+    def _cargar_modelo(self):
+        """
+        Carga el modelo SAM a partir de los pesos que deben haber sido
+        previemente descargados y lo mueve al dispositivo configurado.
+        """
+        if not os.path.exists(self.checkpoint_path):
+            raise FileNotFoundError(f"No se encontró el checkpoint en {self.checkpoint_path}. "
+                                    "Descárgalo con: wget https://dl.fbaipublicfiles.com/segment_anything/sam_vit_h_4b8939.pth")
+        
+        self.model = sam_model_registry[self.model_type](checkpoint=self.checkpoint_path)
+        self.model.to(device=self.device)
+        print(f"Modelo SAM ({self.model_type}) cargado en {self.device}.")
+
+    def _get_mask_generator(self, **kwargs):
+        """
+        Devuelve una instancia de SamAutomaticMaskGenerator.
+        
+        :param kwargs: Parámetros opcionales para configurar el generador.
+        """
+        if self.mask_generator is None:
+            self.mask_generator = SamAutomaticMaskGenerator(self.model, **kwargs)
+        return self.mask_generator
+
+    def _get_predictor(self):
+        """
+        Devuelve una instancia de SamPredictor.
+        """
+        if self.predictor is None:
+            self.predictor = SamPredictor(self.model)
+        return self.predictor
+
+    def _cargar_imagen(self, imagen_input: Union[str, np.ndarray]) -> np.ndarray:
+        """
+        Carga y normaliza la imagen a RGB.
+        """
+        if isinstance(imagen_input, str):
+            img = cv2.imread(imagen_input)
+            if img is None:
+                raise FileNotFoundError(f"No se pudo leer la imagen: {imagen_input}")
+            return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+        elif isinstance(imagen_input, np.ndarray):
+            return imagen_input
+        else:
+            raise TypeError("La entrada debe ser una ruta (str) o un array numpy.")
+
+    def _calcular_solidez(mask_uint8):
+        """
+        Calcula la solidez de una máscara binaria.
+
+        La solidez es la proporción de píxeles en el contorno del objeto respecto a los 
+        píxeles en su envolvente convexa (Convex Hull). Es una medida de la 'densidad' 
+        geométrica del objeto. Valores bajos indican formas cóncavas, con huecos o con ruido excesivo.
+
+        Args:
+            mask_uint8 (np.ndarray): Máscara binaria en formato uint8 (valores 0 y 255).
+
+        Returns:
+            float: Valor de solidez entre 0.0 y 1.0. Si no hay contornos, devuelve 0.0.
+        """
+        contornos, _ = cv2.findContours(mask_uint8, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        
+        solidity = 0
+        if contornos:
+            cnt = max(contornos, key=cv2.contourArea)
+            area = cv2.contourArea(cnt)
+            hull = cv2.convexHull(cnt)
+            hull_area = cv2.contourArea(hull)
+            if hull_area > 0:
+                solidity = area / hull_area
+        return solidity
     
     # --- Visualización ---
 
@@ -443,65 +489,9 @@ class TrilobiteSegmenter:
         plt.show()
 
     @staticmethod
-    def visualizar_mascara(image, mask, draw_bbox=False, draw_prompt=False):
-        """
-        Muestra una máscara específica sobre la imagen original.
-        Compatible con el output de SamAutomaticMaskGenerator (dict) o SamPredictor (np.array).
-        
-        :param image: Imagen original (NumPy array).
-        :param mask: Máscara a mostrar (puede ser el diccionario de SAM o una matriz booleana).
-        :param draw_bbox: Booleano para dibujar el cuadro delimitador (solo si mask es dict).
-        :param draw_prompt: Booleano para dibujar el punto semilla (solo si mask es dict).
-        """
-        # Variables para dibujo opcional
-        bbox_data = None
-        prompt_point = None
-
-        # Si 'mask' es el diccionario crudo de SAM, extraemos la matriz y metadatos
-        if isinstance(mask, dict):
-            bbox_data = mask.get('bbox') # [x, y, w, h]
-            prompt_point = mask.get('point_coords')
-            mask_array = mask['segmentation']
-        else:
-            mask_array = mask
-
-        plt.figure(figsize=(14, 10))
-
-        # ---- Subplot 1: Imagen original ----
-        plt.subplot(1, 2, 1)
-        plt.imshow(image)
-        plt.title("Imagen original")
-        plt.axis("off")
-
-        # ---- Subplot 2: Imagen con máscara superpuesta ----
-        plt.subplot(1, 2, 2)
-        plt.imshow(image)
-
-        # Crear capa de color para la máscara (Cian con 40% de opacidad)
-        img_mask = np.zeros((mask_array.shape[0], mask_array.shape[1], 4))
-        img_mask[mask_array] = [0.0, 0.8, 1.0, 0.4] 
-        plt.imshow(img_mask)
-
-        # Dibujar Bounding Box si se solicita y hay datos
-        if draw_bbox and bbox_data is not None:
-            x, y, w, h = bbox_data
-            rect = plt.Rectangle((x, y), w, h, edgecolor='lightgreen', facecolor='none', lw=2, label='BBox')
-            plt.gca().add_patch(rect)
-
-        # Dibujar el punto del Prompt (Seed Point) si se solicita
-        if draw_prompt and prompt_point is not None:
-            # Tomamos el primer punto si hay varios
-            pts = prompt_point[0] if isinstance(prompt_point[0], (list, np.ndarray)) else prompt_point
-            plt.scatter(pts[0], pts[1], color='red', marker='*', s=200, label='Prompt Point', zorder=10)
-
-        plt.title("Segmentación Resultante")
-        plt.axis("off")
-        plt.show()
-
-    @staticmethod
     def _overlay_masks(ax, anns):
         """
-        Docstring for _overlay_masks
+        Superpone una lista de máscaras sobre la imagen.
         
         :param ax: Ax de la figura.
         :param anns: Lista de máscaras.
