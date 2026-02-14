@@ -1,3 +1,31 @@
+"""
+MÓDULO: Obtención de contornos
+--------------------------------------------------------------
+PROPÓSITO:
+Transformar máscaras binarias crudas (segmentación de píxeles) en contornos 
+vectoriales limpios. Este pipeline está optimizado para la extracción de formas 
+orgánicas (como fósiles de trilobites) eliminando ruido y suavizando bordes.
+
+FUNCIONAMIENTO:
+El módulo encadena técnicas de visión computacional clásica para refinar la 
+salida de modelos de Deep Learning. Utiliza operaciones morfológicas para la 
+coherencia estructural y algoritmos de aproximación poligonal para la 
+simplificación de vértices.
+
+FLUJO DE TRABAJO:
+1. Normalización: Convierte máscaras booleanas/float a formato uint8 (0-255).
+2. Limpieza Morfológica: 
+   - Opening: Elimina píxeles de ruido aislados en el fondo.
+   - Closing: Rellena pequeños huecos internos para consolidar la forma.
+3. Detección de Contornos: Implementa el algoritmo de Suzuki para hallar el 
+   perímetro exterior (RETR_EXTERNAL) de forma eficiente.
+4. Filtrado Espacial: Selecciona el contorno de mayor área, descartando 
+   detecciones falsas o artefactos menores.
+5. Suavizado (Douglas-Peucker): Reduce la cantidad de puntos del contorno para 
+   eliminar el efecto "pixelado" y obtener una geometría más natural.
+6. Visualización: Genera una comparativa entre la máscara original y el 
+   resultado vectorial final.
+"""
 import cv2
 import numpy as np
 import matplotlib.pyplot as plt

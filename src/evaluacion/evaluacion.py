@@ -1,3 +1,31 @@
+"""
+MÓDULO: Evaluación de la segmentación
+-------------------------------------------------------------
+PROPÓSITO:
+Cuantificar la precisión del modelo SAM (Segment Anything Model) comparando sus 
+predicciones contra las máscaras manuales (Ground Truth). Este módulo permite 
+identificar errores de sobre-segmentación o falta de detección.
+
+FUNCIONAMIENTO:
+El núcleo del módulo es el cálculo del 'Intersection over Union' (IoU). Además, 
+proporciona herramientas de depuración visual para distinguir entre aciertos y 
+diferentes tipos de errores.
+
+FLUJO DE TRABAJO:
+1. Inferencia SAM: Orquesta la detección de la regla sobre las imágenes del dataset.
+2. Cálculo de IoU: 
+   - Calcula la Intersección (píxeles comunes).
+   - Calcula la Unión (área total ocupada por ambas máscaras).
+   - Retorna un ratio (0.0 a 1.0) donde 1.0 es una coincidencia perfecta.
+3. Clasificación de Errores (Visualización):
+   - TP (Verde): Áreas donde el modelo acertó.
+   - FP (Rojo): "Sobra" (El modelo detectó algo que no es la regla).
+   - FN (Azul): "Falta" (El modelo ignoró parte de la regla real).
+4. Procesamiento por Lotes: Itera sobre todo el dataset usando 'tqdm' para 
+   monitorizar el progreso y maneja excepciones para evitar paros críticos.
+5. Reporte Estadístico: Genera un DataFrame de Pandas con los resultados 
+   consolidados para su posterior análisis estadístico.
+"""
 import numpy as np
 import cv2
 import matplotlib.pyplot as plt

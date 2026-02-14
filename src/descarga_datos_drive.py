@@ -1,3 +1,24 @@
+"""
+MÓDULO: Configuración Automatizada de Dataset
+--------------------------------------------
+PROPÓSITO:
+Este script automatiza la obtención y preparación de datos alojados en Google Drive.
+Está diseñado para garantizar que el entorno de trabajo cuente con la estructura de carpetas necesaria antes de 
+iniciar procesos de entrenamiento o análisis.
+
+FUNCIONAMIENTO:
+Utiliza la librería 'gdown' para la descarga desde Drive y 'zipfile' para la 
+gestión de archivos comprimidos. El módulo es "idempotente": si la carpeta de 
+destino ya existe, el script finaliza sin realizar acciones redundantes.
+
+FLUJO DE TRABAJO:
+1. Verificación: Comprueba si 'data/' ya existe para evitar descargas dobles.
+2. Descarga: Obtiene el archivo ZIP mediante el FILE_ID de Google Drive.
+3. Extracción: Descomprime el contenido en el directorio raíz.
+4. Estandarización: Identifica la carpeta extraída y la renombra a 'data' 
+   si el nombre original es distinto, manejando posibles conflictos previos.
+5. Limpieza: Elimina el archivo .zip original para optimizar el espacio en disco.
+"""
 import os
 import gdown
 import zipfile

@@ -1,3 +1,30 @@
+"""
+MÓDULO: Analizador de escala (AnalizadorRegla)
+---------------------------------------------------------
+PROPÓSITO:
+Calcular la relación de píxeles por milímetro (px/mm) en una imagen mediante 
+el análisis de una regla o escala graduada. Es esencial para realizar mediciones 
+morfológicas precisas sobre objetos independientemente de la distancia de la cámara.
+
+FUNCIONAMIENTO:
+La clase utiliza un enfoque de "perfilado de intensidad". Extrae la Región de 
+Interés (ROI) definida por una máscara, colapsa la información 2D en una señal 
+1D y detecta las marcas de la regla como picos de intensidad (puntos oscuros).
+
+FLUJO DE TRABAJO:
+1. Localización (BBOX): Encuentra los límites espaciales de la regla en la máscara.
+2. Orientación: Determina automáticamente si la regla es horizontal o vertical 
+   según las dimensiones del recorte.
+3. Perfilado (1D): Promedia la intensidad de los píxeles para generar una señal 
+   limpia, invirtiendo los valores para que las marcas negras sean "picos".
+4. Detección de Picos (Signal Processing): Usa 'scipy.signal.find_peaks' con 
+   parámetros de prominencia y distancia para identificar cada marca de 1mm.
+5. Estimación Robusta: Calcula la distancia entre picos y utiliza la MEDIANA 
+   estadística para obtener el factor px/mm, minimizando el error por marcas 
+   borrosas o ruido.
+6. Visualización: Genera gráficas comparativas entre la imagen real y la señal 
+   procesada con los picos marcados.
+"""
 import cv2
 import numpy as np
 import matplotlib.pyplot as plt

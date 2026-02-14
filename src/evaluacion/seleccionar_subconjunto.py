@@ -1,3 +1,33 @@
+"""
+MÓDULO: Generador de Subconjuntos y Organización de Batches
+----------------------------------------------------------
+PROPÓSITO:
+Crear un subconjunto de imágenes representativo y equilibrado a partir del 
+dataset maestro. Este script filtra imágenes específicas, realiza un muestreo 
+aleatorio por especie y organiza los archivos en "batches" (lotes) listos para 
+ser cargados en herramientas de etiquetado (como Label Studio).
+
+FUNCIONAMIENTO:
+El script lee los metadatos desde un CSV, aplica filtros de selección de fotos 
+y utiliza lógica de agrupamiento (group by) para evitar el desbalance de clases. 
+Finalmente, realiza una redistribución física de archivos en disco con una 
+nomenclatura estandarizada.
+
+FLUJO DE TRABAJO:
+1. Filtrado Selectivo: Identifica fotos válidas según la columna 'num_foto' 
+   (útil para descartar duplicados o fotos de mala calidad).
+2. Muestreo Estratificado: Selecciona un máximo de 10 imágenes aleatorias por 
+   cada especie para garantizar diversidad sin sesgar el modelo hacia una clase.
+3. Reestructuración de Directorios: Crea una carpeta de salida limpia y 
+   subdivide el trabajo en 3 lotes (batches) para facilitar la gestión.
+4. Procesamiento de Archivos:
+   - Renombrado Dinámico: Antepone el nombre de la especie al archivo original 
+     (ej. 'duyunaspis-foto1.jpg') para evitar colisiones de nombres.
+   - Distribución Equitativa: Reparte los archivos entre los batches de forma 
+     cíclica (round-robin).
+   - Copia Segura: Utiliza 'shutil.copy2' para preservar los metadatos originales 
+     de las imágenes.
+"""
 import pandas as pd
 import os
 import shutil
@@ -5,7 +35,6 @@ import shutil
 def main():
     # --- CONFIGURACIÓN ---
     # Ruta al archivo CSV con los datos
-    # Nota: Asegúrate de ejecutar este script desde la carpeta correcta para que encuentre '..'
     csv_path = '../metadatos/metadatos_imagenes.csv'
     
     # Nombre de la carpeta donde se guardarán las fotos procesadas

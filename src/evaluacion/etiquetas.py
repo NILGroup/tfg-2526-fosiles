@@ -1,3 +1,32 @@
+"""
+MÓDULO: Procesador de etiquetas (Label Studio)
+-------------------------------------------------------------------------
+PROPÓSITO:
+Vincular las anotaciones (polígonos) exportadas desde Label Studio con las 
+imágenes originales y sus metadatos maestros. Resuelve el problema de los 
+nombres de archivo alterados por la plataforma y genera máscaras binarias 
+de "Ground Truth" (GT) para validar modelos de segmentación.
+
+FUNCIONAMIENTO:
+La clase utiliza un diccionario de búsqueda basado en una CLAVE COMPUESTA 
+(Especie + Nombre) para garantizar que, incluso si dos imágenes se llaman igual 
+en carpetas distintas, se asocie la etiqueta correcta. Además, convierte 
+coordenadas porcentuales en máscaras de píxeles reales.
+
+FLUJO DE TRABAJO:
+1. Inicialización: Carga el CSV maestro y normaliza los nombres para anticipar 
+   los cambios de caracteres que realiza Label Studio (ej. borrar '[', ']', '@').
+2. Parsing de JSON: Extrae el ID y la especie incrustados en los nombres de 
+   archivo exportados por la herramienta de etiquetado.
+3. Conversión de Polígonos: Transforma los puntos del polígono (0-100%) a una 
+   máscara binaria NumPy (uint8) utilizando las dimensiones originales de la imagen.
+4. Sincronización: Busca el registro correspondiente en el diccionario maestro 
+   para recuperar rutas absolutas y metadatos adicionales.
+5. Gestión de Vacíos: Si una imagen no fue etiquetada (regla no visible), genera 
+   una máscara negra automática basada en las dimensiones del disco.
+6. Consolidación: Devuelve una lista de registros listos para el pipeline de 
+   evaluación (IoU, métricas de SAM, etc.).
+"""
 import os
 import json
 import glob

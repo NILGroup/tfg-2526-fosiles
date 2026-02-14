@@ -1,3 +1,29 @@
+"""
+MÓDULO: Medidor Interactivo de Escala y Geometría (OpenCV)
+---------------------------------------------------------
+PROPÓSITO:
+Permitir la medición manual de especímenes (fósiles) mediante una interfaz 
+gráfica. El script calcula una relación de escala basada en una referencia 
+conocida (regla) y la aplica a una distancia arbitraria marcada por el usuario.
+
+FUNCIONAMIENTO:
+Utiliza el sistema de eventos de ratón de OpenCV (`setMouseCallback`) para 
+capturar coordenadas espaciales. Implementa la fórmula de la distancia 
+euclidiana para convertir desplazamientos de píxeles en unidades físicas (mm).
+
+FLUJO DE TRABAJO (SISTEMA DE 4 CLICS):
+1. Calibración (Puntos 1 y 2): El usuario marca una distancia conocida en la 
+   regla (por defecto 1 mm). El script calcula el factor: 
+   $Escala = \frac{\text{Distancia en Píxeles}}{\text{Distancia Real (mm)}}$.
+2. Medición (Puntos 3 y 4): El usuario marca el inicio y fin del espécimen. 
+   El script calcula la distancia en píxeles del fósil.
+3. Conversión: Se aplica el factor de escala para obtener la medida real:
+   $\text{Medida} = \frac{\text{Px Fósil}}{Escala}$.
+4. Feedback Visual: Dibuja líneas de referencia y etiquetas de texto con el 
+   resultado directamente sobre la imagen en tiempo real.
+5. Control de Usuario: Permite el reinicio rápido ('r') para corregir errores 
+   de clic sin cerrar la aplicación.
+"""
 import cv2
 import math
 from pathlib import Path
