@@ -258,7 +258,7 @@ class TrilobiteSegmenter:
         best_idx = 0
         max_combined_score = -float('inf')
 
-        print(f"\n--- Análisis Multicriterio ---")
+        #print(f"\n--- Análisis Multicriterio ---")
 
         for i, mask in enumerate(masks):
             # 1. SCORE SAM
@@ -313,9 +313,9 @@ class TrilobiteSegmenter:
                           (edge_penalty * 0.60) - \
                           (center_penalty * 0.10)
 
-            print(f"M{i} | SAM: {sam_score:.2f} | Solidez: {solidity:.2f} | "
-                  f"Borde: {edge_ratio:.2%} (Penal: {edge_penalty*1.5:.2f}) | "
-                  f"TOTAL: {final_score:.3f}")
+            # print(f"M{i} | SAM: {sam_score:.2f} | Solidez: {solidity:.2f} | "
+            #       f"Borde: {edge_ratio:.2%} (Penal: {edge_penalty*1.5:.2f}) | "
+            #       f"TOTAL: {final_score:.3f}")
 
             if final_score > max_combined_score:
                 max_combined_score = final_score
