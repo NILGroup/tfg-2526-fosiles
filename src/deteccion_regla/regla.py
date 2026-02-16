@@ -38,7 +38,14 @@ class DetectorRegla:
     Clase para detectar reglas en imágenes arqueológicas/científicas usando SAM.
     """
 
-    def __init__(self, checkpoint_path="sam_vit_h_4b8939.pth", model_type="vit_h", device=None):
+    def __init__(
+        self,
+        checkpoint_path="sam_vit_h_4b8939.pth",
+        model_type="vit_h",
+        device=None,
+        shared_model=None,
+        shared_predictor=None
+    ):
         """
         Inicializa el detector.
 
@@ -50,10 +57,12 @@ class DetectorRegla:
         self.checkpoint_path = checkpoint_path
         self.model_type = model_type
 
-        self.model = None
-        self._cargar_modelo()
+        # Permite reutilizar una instancia de SAM ya cargada para evitar doble inicialización
+        self.model = shared_model
+        if self.model is None:
+            self._cargar_modelo()
 
-        self.predictor = None
+        self.predictor = shared_predictor
         self._get_predictor()
         self.device = self.predictor.device
 

@@ -406,6 +406,7 @@ class TrilobiteSegmenter:
         else:
             raise TypeError("La entrada debe ser una ruta (str) o un array numpy.")
 
+    @staticmethod
     def _calcular_solidez(mask_uint8):
         """
         Calcula la solidez de una máscara binaria.
