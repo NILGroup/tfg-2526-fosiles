@@ -5,6 +5,7 @@ import cv2
 import numpy as np
 import os
 import sys
+import base64
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 project_root = os.path.dirname(current_dir)
@@ -19,6 +20,7 @@ from src.deteccion_regla.puntos import AnalizadorRegla
 class RespuestaExito(BaseModel):
     success: bool = True
     ratio_px_mm: float
+    imagen_procesada: str
     mensaje: str = "Cálculo exitoso"
 
 class RespuestaError(BaseModel):
@@ -80,8 +82,18 @@ async def procesar_regla(file: UploadFile = File(...)):
             detalles=""
         )
 
+        # Superposición de la imagen original y la máscara (para visualizar el resultado)
+        mask_visual = img.copy()
+        mask_visual[mask > 0] = [255, 204, 0] # Pintar máscara de rojo
+        res_img = cv2.addWeighted(img, 0.7, mask_visual, 0.3, 0)
+
+        # Conversión a Base64 para enviar la imagen por JSON
+        _, buffer = cv2.imencode(".jpg", res_img)
+        img_as_text = base64.b64encode(buffer).decode("utf-8")
+
         return RespuestaExito(
             ratio_px_mm=px_mm,
+            imagen_procesada=img_as_text
         )
 
     except Exception as e:
