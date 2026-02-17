@@ -1,6 +1,6 @@
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from pydantic import BaseModel
-from typing import Union, Optional
+from typing import Optional
 import cv2
 import numpy as np
 import os
@@ -30,11 +30,14 @@ class RespuestaError(BaseModel):
 
 # ----------------------
 
-app = FastAPI(title="TFG Fósiles")
+app = FastAPI(
+    title="TFG Fósiles",
+    description="API para medir fósiles usando la regla y segmentación automática",
+    version="1.0.0"
+)
 
 # Carga del modelo al arrancar la API
 MODEL_PATH = "src/segmentacion/sam_vit_h_4b8939.pth"
-
 if not os.path.exists(MODEL_PATH):
     raise RuntimeError(f"No se encontró el modelo en {MODEL_PATH}")
 
@@ -42,52 +45,58 @@ if not os.path.exists(MODEL_PATH):
 detector = DetectorRegla(MODEL_PATH)
 analizador = AnalizadorRegla()
 
-@app.get("/")
+@app.get("/", tags=["General"])
 def read_root():
+    """
+    Endpoint raíz para verificar que la API está activa.
+    """
     return {"message": "API de TFG Fósiles."}
 
 
-@app.post("/procesar-regla/")
+@app.post(
+    "/procesar-regla/",
+    response_model=RespuestaExito,
+    responses={
+        400: {"model": RespuestaError, "description": "Error de validación de imagen"},
+        500: {"model": RespuestaError, "description": "Error interno del servidor"}
+    },
+    tags=["Regla"]
+)
 async def procesar_regla(file: UploadFile = File(...)):
+    """
+    Procesa una imagen de fósil y detecta la regla.
+
+    - **file**: Imagen JPG o PNG del fósil.
+    - Devuelve: ratio px/mm y la imagen procesada en Base64.
+    """
     # Validación del tipo de archivo
     if file.content_type not in ["image/jpeg", "image/png"]:
         raise HTTPException(status_code=400, detail="El archivo debe ser una imagen JPG o PNG")
 
     try:
-        # Leer los bytes del archivo subido
+        # Leer bytes y decodificar imagen
         contents = await file.read()
-        
-        # Convertir bytes a un array de numpy (formato OpenCV)
         nparr = np.frombuffer(contents, np.uint8)
         img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-
         if img is None:
             raise HTTPException(status_code=400, detail="No se pudo decodificar la imagen")
 
         # Detección de la regla
         _, mask, score, success, _ = detector.detectar(img)
-
         if not success:
-            return RespuestaError(
-                error="No se detectó ninguna regla",
-                detalles="El score de confianza fue muy bajo."
-            )
-        
-        # Cálculo de la relación px/mm
-        px_mm, num_marcas = analizador.analizar(img, mask, visualizar=False)
-        
-        if num_marcas == 0:
-            return RespuestaError(
-            error="Regla detectada sin marcas legibles",
-            detalles=""
-        )
+            raise HTTPException(status_code=400, detail="No se detectó ninguna regla")
 
-        # Superposición de la imagen original y la máscara (para visualizar el resultado)
+        # Cálculo de px/mm
+        px_mm, num_marcas = analizador.analizar(img, mask, visualizar=False)
+        if num_marcas == 0:
+            raise HTTPException(status_code=400, detail="Regla detectada sin marcas legibles")
+
+        # Superposición de máscara
         mask_visual = img.copy()
-        mask_visual[mask > 0] = [255, 204, 0] # Pintar máscara de rojo
+        mask_visual[mask > 0] = [255, 204, 0]
         res_img = cv2.addWeighted(img, 0.7, mask_visual, 0.3, 0)
 
-        # Conversión a Base64 para enviar la imagen por JSON
+        # Convertir a Base64
         _, buffer = cv2.imencode(".jpg", res_img)
         img_as_text = base64.b64encode(buffer).decode("utf-8")
 
@@ -96,5 +105,9 @@ async def procesar_regla(file: UploadFile = File(...)):
             imagen_procesada=img_as_text
         )
 
+    except HTTPException as e:
+        # Re-lanzar excepciones HTTP para Swagger
+        raise e
     except Exception as e:
-        return {"success": False, "error": str(e)}
+        # Errores inesperados
+        raise HTTPException(status_code=500, detail=str(e))
