@@ -47,7 +47,17 @@ uv run src/descarga_datos_drive.py
 ```
 Tras la ejecución los datos estarán disponibles en el directorio `src/data`.
 
-## 4. Protocolo de *commits* en GitHub  
+
+### 5. Descarga del Modelo
+Para poder inicializar el modelo, es necesario descargar sus pesos preentrenados (checkpoints). Estos archivos contienen los parámetros necesarios para que el algoritmo pueda realizar la segmentación correctamente.
+```
+!wget https://dl.fbaipublicfiles.com/segment_anything/sam_vit_h_4b8939.pth
+
+```
+Tras la ejecución, el archivo .pth quedará almacenado en tu directorio de trabajo actual, listo para ser cargado.
+
+
+## 6. Protocolo de *commits* en GitHub  
 Con el objetivo de mantener un historial coherente, legible y útil, los mensajes de *commit* seguirán las siguientes directrices basadas en *Durán (2021)*:
 - El mensaje deberá completar la frase: *“Si aplico este commit, entonces este commit…”* (e.g. "Actualiza el README")
 - No se usará punto final ni puntos suspensivos
@@ -55,5 +65,5 @@ Con el objetivo de mantener un historial coherente, legible y útil, los mensaje
 - Cuando sea necesario, se incluirá información adicional en el cuerpo del commit
 
 
-## 5. Referencias
+## 7. Referencias
 - *Durán (2021). Buenas prácticas para escribir commits en Git. Midudev.* https://midu.dev/buenas-practicas-escribir-commits-git/
