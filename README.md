@@ -52,7 +52,6 @@ Tras la ejecución los datos estarán disponibles en el directorio `src/data`.
 Para poder inicializar el modelo, es necesario descargar sus pesos preentrenados (checkpoints). Estos archivos contienen los parámetros necesarios para que el algoritmo pueda realizar la segmentación correctamente.
 ```
 !wget https://dl.fbaipublicfiles.com/segment_anything/sam_vit_h_4b8939.pth
-
 ```
 Tras la ejecución, el archivo .pth quedará almacenado en tu directorio de trabajo actual, listo para ser cargado.
 
