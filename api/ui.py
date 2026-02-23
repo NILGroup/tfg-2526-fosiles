@@ -3,8 +3,8 @@ import requests
 import base64
 import math
 from io import BytesIO
-from PIL import Image
-from streamlit_drawable_canvas import st_canvas
+from PIL import Image, ImageDraw
+from streamlit_image_coordinates import streamlit_image_coordinates
 
 st.title("TFG Fósiles")
 
@@ -13,90 +13,105 @@ if "ratio" not in st.session_state:
     st.session_state["ratio"] = None
 if "img_procesada" not in st.session_state:
     st.session_state["img_procesada"] = None
+# Variable para guardar los clics del usuario
+if "puntos_medicion" not in st.session_state:
+    st.session_state["puntos_medicion"] = []
 
 subida = st.file_uploader("Sube una foto de un fósil", type=["jpg", "png"])
 
 if subida:
-    # Botón para disparar el proceso en FastAPI
     if st.button("Analizar imagen"):
         files = {"file": (subida.name, subida.getvalue(), subida.type)}
-        
-        with st.spinner("El servidor FastAPI está procesando..."):
-            response = requests.post("http://localhost:8000/procesar-regla/", files=files)
-        
-        if response.status_code == 200:
-            data = response.json()
-            if data["success"]:
-                st.success(f"Ratio detectado: {data['ratio_px_mm']:.4f} px/mm")
-                
-                # Decodificar y guardar la imagen en la memoria (session_state)
-                img_data = base64.b64decode(data["imagen_procesada"])
-                st.session_state["img_procesada"] = Image.open(BytesIO(img_data))
-                
-                # Guardar el ratio en la sesión
-                st.session_state["ratio"] = data['ratio_px_mm']
-            else:
-                st.error(f"Error: {data['error']}")
+        with st.spinner("Procesando en FastAPI..."):
+            try:
+                response = requests.post("http://localhost:8000/procesar-regla/", files=files)
+                if response.status_code == 200:
+                    data = response.json()
+                    if data.get("success"):
+                        st.success(f"Ratio detectado: {data['ratio_px_mm']:.4f} px/mm")
+                        img_data = base64.b64decode(data["imagen_procesada"])
+                        st.session_state["img_procesada"] = Image.open(BytesIO(img_data))
+                        st.session_state["ratio"] = data['ratio_px_mm']
+                        # Resetear los puntos al subir nueva foto
+                        st.session_state["puntos_medicion"] = []
+                    else:
+                        st.error(f"Error: {data.get('error', 'Desconocido')}")
+                else:
+                    st.error("Error al conectar con el servidor.")
+            except Exception as e:
+                st.error(f"Error de conexión: {e}")
 
     # --- 2. Mostrar la regla detectada ---
-    # Al ponerlo fuera del botón, se mostrará siempre que exista en la memoria
     if st.session_state["img_procesada"]:
         st.image(st.session_state["img_procesada"], caption="Máscara de la Regla Detectada")
 
-    # --- 3. Herramienta de Medición Interactiva ---
+    # --- 3. Herramienta de Medición por Clics ---
     if st.session_state["ratio"]:
         st.divider()
         st.subheader("📐 Medición Interactiva")
-        st.write("Haz clic, **arrastra el ratón** para dibujar la línea sobre el fósil y suelta.")
+        st.write("Haz **un clic** para marcar el inicio y **otro clic** para marcar el final de la medida.")
 
-        # Cargar la imagen original
         img_medir = Image.open(subida).convert("RGB")
         
-        # Redimensionar visualmente para que quepa en la pantalla
+        # Redimensionar la imagen para la pantalla
         MAX_WIDTH = 800
+        factor_escala = 1
         if img_medir.width > MAX_WIDTH:
             factor_escala = img_medir.width / MAX_WIDTH
             nueva_altura = int(img_medir.height / factor_escala)
             img_mostrar = img_medir.resize((MAX_WIDTH, nueva_altura))
         else:
-            factor_escala = 1
-            img_mostrar = img_medir
+            img_mostrar = img_medir.copy()
 
-        # Crear el lienzo interactivo 
-        canvas_result = st_canvas(
-            fill_color="rgba(0, 0, 0, 0)", 
-            stroke_width=3,
-            stroke_color="blue",        
-            background_image=img_mostrar,
-            update_streamlit=True,
-            height=img_mostrar.height,
-            width=img_mostrar.width,
-            drawing_mode="line",          
-            key="canvas",
-        )
-
-        # --- 4. Procesar las líneas dibujadas ---
-        if canvas_result.json_data is not None:
-            objetos = canvas_result.json_data["objects"]
-            # Filtramos solo las líneas que el usuario ha dibujado
-            lineas = [obj for obj in objetos if obj["type"] == "line"]
+        # Dibujar los puntos o la línea sobre la imagen *antes* de mostrarla
+        img_dibujada = img_mostrar.copy()
+        draw = ImageDraw.Draw(img_dibujada)
+        r = 5 
+        
+        if len(st.session_state["puntos_medicion"]) == 1:
+            # Dibujar solo el primer punto
+            p1 = st.session_state["puntos_medicion"][0]
+            draw.ellipse([p1[0]-r, p1[1]-r, p1[0]+r, p1[1]+r], fill="red")
             
-            if lineas:
-                st.write("### 📝 Registro de Mediciones")
+        elif len(st.session_state["puntos_medicion"]) == 2:
+            # Dibujar la línea entre los dos puntos
+            p1 = st.session_state["puntos_medicion"][0]
+            p2 = st.session_state["puntos_medicion"][1]
+            draw.line([p1, p2], fill="red", width=3)
+            draw.ellipse([p1[0]-r, p1[1]-r, p1[0]+r, p1[1]+r], fill="blue")
+            draw.ellipse([p2[0]-r, p2[1]-r, p2[0]+r, p2[1]+r], fill="blue")
+
+        # Mostrar la imagen que captura los clics
+        value = streamlit_image_coordinates(img_dibujada, key="medidor")
+
+        # Procesar el clic del usuario
+        if value is not None:
+            punto_actual = (value["x"], value["y"])
+            
+            # Solo guardamos el punto si es distinto al último que guardamos
+            if not st.session_state["puntos_medicion"] or st.session_state["puntos_medicion"][-1] != punto_actual:
                 
-                for i, linea in enumerate(lineas):
-                    # 1. Calcular tamaño en el canvas (Teorema de Pitágoras)
-                    w = linea["width"] * linea["scaleX"]
-                    h = linea["height"] * linea["scaleY"]
-                    dist_canvas = math.sqrt(w**2 + h**2)
-                    
-                    # 2. Devolver la medida a los píxeles reales de la foto original
-                    dist_px_real = dist_canvas * factor_escala
-                    
-                    # 3. Convertir a milímetros con el ratio de tu FastAPI
-                    dist_mm = dist_px_real / st.session_state["ratio"]
-                    
-                    st.info(f"**Medida {i+1}:** {dist_mm:.2f} mm")
+                # Si ya había 2 puntos de antes, borramos y empezamos una medida nueva
+                if len(st.session_state["puntos_medicion"]) >= 2:
+                    st.session_state["puntos_medicion"] = [punto_actual]
+                else:
+                    st.session_state["puntos_medicion"].append(punto_actual)
                 
-                # Explicación para el usuario
-                st.caption("💡 Puedes usar el icono de la papelera en el lienzo para borrar líneas, o seleccionarlas y moverlas.")
+                st.rerun()
+
+        if len(st.session_state["puntos_medicion"]) == 2:
+            p1 = st.session_state["puntos_medicion"][0]
+            p2 = st.session_state["puntos_medicion"][1]
+            
+            w = abs(p2[0] - p1[0])
+            h = abs(p2[1] - p1[1])
+            dist_canvas = math.sqrt(w**2 + h**2)
+            
+            dist_px_real = dist_canvas * factor_escala
+            dist_mm = dist_px_real / st.session_state["ratio"]
+            
+            st.success(f"### 📏 Distancia medida: {dist_mm:.2f} mm")
+            
+            if st.button("Borrar línea"):
+                st.session_state["puntos_medicion"] = []
+                st.rerun()
