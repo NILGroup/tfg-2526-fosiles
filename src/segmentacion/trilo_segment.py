@@ -54,11 +54,11 @@ class TrilobiteSegmenter:
     Clase para la segmentación de fósiles de trilobites utilizando Segment Anything Model (SAM).
     """
 
-    def __init__(self, checkpoint_path="sam_vit_h_4b8939.pth", model_type="vit_h", device=None, shared_model=None):
+    def __init__(self, checkpoint_path="models/sam_vit_h_4b8939.pth", model_type="vit_h", device=None, shared_model=None):
         """
         Inicializa el segmentador.
-        
-        :param checkpoint_path: Ruta a los pesos del modelo (por defecto 'sam_vit_h_4b8939.pth').
+
+        :param checkpoint_path: Ruta a los pesos del modelo (por defecto 'models/sam_vit_h_4b8939.pth').
         :param model_type: Modelo a utilizar (por defecto 'vit_h').
         :param device: Indica si se va a ejecutar en cpu o gpu.
         """
@@ -375,7 +375,6 @@ class TrilobiteSegmenter:
         
         self.model = sam_model_registry[self.model_type](checkpoint=self.checkpoint_path)
         self.model.to(device=self.device)
-        print(f"Modelo SAM ({self.model_type}) cargado en {self.device}.")
 
     def _get_mask_generator(self, **kwargs):
         """

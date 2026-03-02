@@ -40,7 +40,7 @@ class DetectorRegla:
 
     def __init__(
         self,
-        checkpoint_path="sam_vit_h_4b8939.pth",
+        checkpoint_path="models/sam_vit_h_4b8939.pth",
         model_type="vit_h",
         device=None,
         shared_model=None,

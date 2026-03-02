@@ -50,8 +50,10 @@ Tras la ejecución los datos estarán disponibles en el directorio `src/data`.
 
 ### Descarga de los pesos del modelo SAM
 Para poder inicializar el modelo, es necesario descargar sus pesos preentrenados (checkpoints). Estos archivos contienen los parámetros necesarios para que el algoritmo pueda realizar la segmentación correctamente. Se puede encontrar más información sobre ello en el [repositorio de segment-anything](https://github.com/facebookresearch/segment-anything?tab=readme-ov-file#model-checkpoints).
-```
-!wget https://dl.fbaipublicfiles.com/segment_anything/sam_vit_h_4b8939.pth
+
+Para descargar los pesos automáticamente en el directorio correcto (`models/`), ejecuta:
+```bash
+uv run src/descarga_pesos_sam.py
 ```
 
 ## Ejecución de la app

@@ -48,7 +48,7 @@ class RespuestaMediciones(BaseModel):
 app = FastAPI(title="TFG Fósiles")
 
 # Carga del modelo al arrancar la API
-MODEL_PATH = "src/segmentacion/sam_vit_h_4b8939.pth"
+MODEL_PATH = "models/sam_vit_h_4b8939.pth"
 if not os.path.exists(MODEL_PATH):
     raise RuntimeError(f"No se encontró el modelo en {MODEL_PATH}")
 
