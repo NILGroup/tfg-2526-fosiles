@@ -116,8 +116,11 @@ class TrilobiteSegmenter:
         :returns best_mask: Mejor máscara encontrada.
         """
 
-        # Cargar imagen
-        image = self._cargar_imagen(image_path)
+        # Cargar imagen: prioriza la imagen ya cargada si se proporciona
+        if image is not None:
+            image = self._cargar_imagen(image)
+        else:
+            image = self._cargar_imagen(image_path)
 
         # --- LÓGICA DE FILTRADO ---
         height, width, _ = image.shape
@@ -166,9 +169,15 @@ class TrilobiteSegmenter:
         """
         # --- PASO 1: Aislar el CUERPO ---
         if best_mask is None:
-            image, best_mask = self.aislar_trilobite(masks, None, image)
+            _, candidato_cuerpo = self.aislar_trilobite(masks, None, image)
         else:
             candidato_cuerpo = best_mask
+
+        # Si no hay cuerpo válido, no se pueden extraer detalles internos
+        if not isinstance(candidato_cuerpo, dict):
+            return [], []
+        if 'area' not in candidato_cuerpo or 'segmentation' not in candidato_cuerpo:
+            return [], []
         
         # --- PASO 2: Segmentos internos ---
         area_cuerpo = candidato_cuerpo['area']

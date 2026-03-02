@@ -1,0 +1,4 @@
+imagen,ok,metodo,score_mascara_global,n_auto_keep,n_prompt_keep,cefalon_presente,torso_presente,pigidio_presente,salida
+data/nangaops/q33-874-2.jpg,True,auto,0.15963450573641277,19,5,True,True,True,src/segmentacion/seg_partes/resultados_metodo2_nangaops/q33-874-2_auto.png
+data/nangaops/q51-1473-2.jpg,True,auto,0.06744419047215493,14,3,True,True,False,src/segmentacion/seg_partes/resultados_metodo2_nangaops/q51-1473-2_auto.png
+data/nangaops/qm52-3621-2.jpg,True,auto,0.12731632944983326,13,4,True,True,True,src/segmentacion/seg_partes/resultados_metodo2_nangaops/qm52-3621-2_auto.png
