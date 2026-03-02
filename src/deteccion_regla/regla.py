@@ -70,6 +70,9 @@ class DetectorRegla:
     # MÉTODOS PÚBLICOS
     # ---------------------------------------------------------
 
+    def get_model(self):
+        return self.model
+
     def detectar(
         self, 
         imagen_input: Union[str, np.ndarray], 
