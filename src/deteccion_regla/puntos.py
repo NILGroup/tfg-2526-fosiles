@@ -163,8 +163,7 @@ class AnalizadorRegla:
             return 0.0, 0
 
         # 4. Cálculo
-        distancias = np.diff(peaks) # diff calcula la diferencia entre el elemento i y el i+1
-        px_por_mm = np.median(distancias) # Usamos la MEDIANA para mayor robustez frente a outliers
+        px_por_mm = np.median(np.diff(peaks)) / 10
 
         # 5. Visualización opcional
         if visualizar:
