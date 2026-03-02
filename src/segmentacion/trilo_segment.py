@@ -62,7 +62,15 @@ class TrilobiteSegmenter:
         :param model_type: Modelo a utilizar (por defecto 'vit_h').
         :param device: Indica si se va a ejecutar en cpu o gpu.
         """
-        self.device = device if device else ("cuda" if torch.cuda.is_available() else "cpu")
+        if device:
+            self.device = device
+        elif torch.cuda.is_available():
+            self.device = "cuda"
+        elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+            # Apple Silicon: usar backend Metal Performance Shaders (MPS) cuando esté disponible.
+            self.device = "mps"
+        else:
+            self.device = "cpu"
         self.checkpoint_path = checkpoint_path
         self.model_type = model_type
         
@@ -359,7 +367,10 @@ class TrilobiteSegmenter:
             cx, cy = w_orig // 2, h_orig // 2 # Calcula el centro de la imagen
             scale_w, scale_h = 0.65, 0.8 # Tamaño de la caja basado en porcentajes
             bw, bh = w_orig * scale_w, h_orig * scale_h # Ancho y alto de la caja
-            box = np.array([cx - bw/2, cy - bh/2, cx + bw/2, cy + bh/2])
+            box = np.array([cx - bw/2, cy - bh/2, cx + bw/2, cy + bh/2], dtype=np.float32)
+        else:
+            # MPS no soporta float64: normalizamos siempre prompts geométricos a float32.
+            box = np.asarray(box, dtype=np.float32)
         
         # Genera máscaras acordes al input dado
         masks, scores, logits = predictor.predict(
