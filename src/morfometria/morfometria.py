@@ -1,4 +1,4 @@
-from src.contornos import contornos
+from src.contorno import contorno
 import cv2
 import numpy as np
 import matplotlib.pyplot as plt
@@ -20,7 +20,7 @@ class Medidor:
         :param mascara: Máscara.
         :param px_mm: Valor de la relación px/mm de la imagen.
         """
-        self.contorno = contornos.obtener_contorno(mascara)
+        self.contorno = contorno.obtener_contorno(mascara)
         self.bbox = cv2.boundingRect(self.contorno) # x, y, w, h
         bbox_w_mm = self.bbox[2] / px_mm
         bbox_h_mm = self.bbox[3] / px_mm
