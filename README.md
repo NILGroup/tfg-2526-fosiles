@@ -21,7 +21,7 @@ A continuación se detallan los pasos necesarios para instalar y ejecutar este p
 
 ### Prerrequisitos
 
-Asegúrate de tener instaladas las siguientes herramientas:
+En primer lugar, es necesario tener instaladas las siguientes herramientas:
 
 - **[Git](https://git-scm.com/)**
 - **[Python >=3.13](https://www.python.org/downloads/)**
@@ -34,27 +34,28 @@ git clone git@github.com:NILGroup/tfg-2526-fosiles.git
 ```
 
 ### Entorno virtual
-Para crear el entorno virtual con todas las dependencias necesarias automáticamente, ejecuta:
+Para inicializar el entorno virtual con todas las dependencias necesarias automáticamente, ejecutar:
 ```
 cd tfg-2526-fosiles
 uv sync
 ```
 
 ### Descarga del dataset
-El dataset de imágenes está disponible en Google Drive. Para descargarlo localmente ejecuta el siguiente comando:
+El dataset de imágenes está disponible en Google Drive. Para descargarlo localmente:
 ```
-uv run src/descarga_datos_drive.py
+uv run src/utils/descarga_datos_drive.py
 ```
 Tras la ejecución los datos estarán disponibles en el directorio `src/data`.
 
 
 ### Descarga de los pesos del modelo SAM
-Para poder inicializar el modelo, es necesario descargar sus pesos preentrenados (checkpoints). Estos archivos contienen los parámetros necesarios para que el algoritmo pueda realizar la segmentación correctamente. Se puede encontrar más información sobre ello en el [repositorio de segment-anything](https://github.com/facebookresearch/segment-anything?tab=readme-ov-file#model-checkpoints).
+Para poder inicializar el modelo, es necesario descargar sus pesos preentrenados (checkpoints). Se puede encontrar más información sobre ello en el [repositorio de segment-anything](https://github.com/facebookresearch/segment-anything?tab=readme-ov-file#model-checkpoints).
 
-Para descargar los pesos automáticamente en el directorio correcto (`models/`), ejecuta:
-```bash
-uv run src/descarga_pesos_sam.py
+Para descargar los pesos automáticamente, ejecutar:
 ```
+uv run src/utils/descarga_pesos_sam.py
+```
+Tras la ejecución los datos estarán disponibles en el directorio `src/models`.
 
 ## Ejecución de la app
 Para utilizar la app, en primer lugar es necesario iniciar la API:
@@ -66,14 +67,12 @@ Después, en otra terminal, se inicia la interfaz. La app podrá visualizarse de
 streamlit run app/ui.py
 ```
 
-
 ## Protocolo de *commits* en GitHub  
 Con el objetivo de mantener un historial coherente, legible y útil, los mensajes de *commit* seguirán las siguientes directrices basadas en *Durán (2021)*:
 - El mensaje deberá completar la frase: *“Si aplico este commit, entonces este commit…”* (e.g. "Actualiza el README")
 - No se usará punto final ni puntos suspensivos
 - Se usarán como máximo 50 carácteres para el mensaje principal
 - Cuando sea necesario, se incluirá información adicional en el cuerpo del commit
-
 
 ## Referencias
 - *Durán (2021). Buenas prácticas para escribir commits en Git. Midudev.* https://midu.dev/buenas-practicas-escribir-commits-git/
