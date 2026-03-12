@@ -58,7 +58,12 @@ uv run src/utils/descarga_pesos_sam.py
 Tras la ejecución los datos estarán disponibles en el directorio `src/models`.
 
 ## Ejecución de la app
-Para utilizar la app, en primer lugar es necesario iniciar la API:
+Para lanzar la API y la interfaz con un solo comando:
+```
+uv run app/run_app.py
+```
+
+Para lanzarlas por separado, en primer lugar es necesario iniciar la API:
 ```
 fastapi dev app/main.py
 ```
