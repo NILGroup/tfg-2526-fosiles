@@ -1,28 +1,26 @@
-import streamlit as st
-import requests
-import base64
 import math
-from io import BytesIO
-from PIL import Image, ImageDraw, ImageFont
+import sys
+from pathlib import Path
+
+import streamlit as st
+from PIL import Image
 from streamlit_image_coordinates import streamlit_image_coordinates
+
+# Asegurar que el directorio raíz del proyecto esté en sys.path para importar módulos correctamente
+project_root = Path(__file__).resolve().parents[1]
+if str(project_root) not in sys.path:
+    sys.path.append(str(project_root))
+
+from app.frontend.api_client import procesar_regla, segmentar_trilobite
+from app.frontend.config import ANCHO_VISOR
+from app.frontend.rendering import build_viewer_image
+from app.frontend.state import init_state, reset_state
 
 st.set_page_config(layout="wide")
 st.title("TFG Fósiles")
 
-# --- Inicializar variables de estado ---
-if "step" not in st.session_state:
-    st.session_state["step"] = 0  # 0: Inicio, 1: Regla, 2: Finalizado
-if "ratio" not in st.session_state:
-    st.session_state["ratio"] = None
-if "img_final" not in st.session_state:
-    st.session_state["img_final"] = None
-if "mediciones" not in st.session_state:
-    st.session_state["mediciones"] = [] # Lista de diccionarios {p1, p2, label, dist}
-if "clicks_temp" not in st.session_state:
-    st.session_state["clicks_temp"] = [] # Puntos temporales del clic actual
-# Variable para reiniciar el widget de coordenadas
-if "widget_key" not in st.session_state:
-    st.session_state["widget_key"] = 0
+# Inicializar las variables de estado de la aplicación
+init_state()
 
 # --- Layout Principal ---
 col_izq, col_der = st.columns([1, 1])
@@ -42,14 +40,7 @@ with col_der:
 
     # Lógica para resetear la aplicación si el usuario borra la imagen
     if image_file is None and st.session_state["step"] > 0:
-        st.session_state["step"] = 0
-        st.session_state["ratio"] = None
-        st.session_state["img_final"] = None
-        st.session_state["mediciones"] = []
-        st.session_state["clicks_temp"] = []
-        st.session_state["widget_key"] = 0
-        if "bbox" in st.session_state:
-            del st.session_state["bbox"]
+        reset_state()
         st.rerun()
     
     # Botón para iniciar el análisis
@@ -77,26 +68,29 @@ if image_file:
         # Resetear variables
         st.session_state["clicks_temp"] = []
         st.session_state["mediciones"] = []
+        st.session_state["img_regla_bytes"] = None
 
         # --- PASO 1: REGLA ---
         with contenedor_info.spinner("Detectando regla y calibrando..."):
             try:
-                files = {"file": (image_file.name, image_file.getvalue(), image_file.type)}
-                response_regla = requests.post("http://localhost:8000/procesar-regla/", files=files)
-
-                if response_regla.status_code == 200:
-                    data = response_regla.json()
-                    img_bytes_r = base64.b64decode(data["imagen_procesada"])
-                    img_r = Image.open(BytesIO(img_bytes_r))
-
-                    st.session_state["ratio"] = data["ratio_px_mm"]
+                # Llamada al backend para procesar la regla
+                result = procesar_regla(image_file) 
+                if result.get("error"):
+                    st.error(result["error"])
+                else:
+                    # Almacenamiento de resultados en el estado para su uso en pasos posteriores
+                    st.session_state["ratio"] = result["ratio"]
+                    st.session_state["img_regla_bytes"] = result["img_bytes"]
                     st.session_state["step"] = 1
 
-                    contenedor_info.success(f"Regla detectada. Ratio: {data['ratio_px_mm']:.2f} px/mm")
-                    contenedor_imagen.image(img_r, caption="Paso 1: Regla Detectada", width="stretch")
-
-                else:
-                    st.error("Error al detectar la regla.")
+                    contenedor_info.success(
+                        f"Regla detectada. Ratio: {result['ratio']:.2f} px/mm"
+                    )
+                    contenedor_imagen.image(
+                        result["img"],
+                        caption="Paso 1: Regla Detectada",
+                        width="stretch",
+                    )
             except Exception as e:
                 st.error(f"Error de conexión: {e}")
 
@@ -108,98 +102,35 @@ if st.session_state["step"] >= 1:
         # --- PASO 2: TRILOBITE ---
         with contenedor_info.spinner("Segmentando trilobite..."):
 
-            files_t = {"file": (image_file.name, img_bytes_r, image_file.type)}
-            res_trilo = requests.post("http://localhost:8000/segmentar-trilobite/", files=files_t)
-
-            if res_trilo.status_code == 200:
-                data_t = res_trilo.json()
-                img_bytes_final = base64.b64decode(data_t["imagen_procesada"])
-
-                st.session_state["bbox"] = data_t["bbox"]
-                st.session_state["img_final"] = Image.open(BytesIO(img_bytes_final)).convert("RGB")
-                st.session_state["step"] = 2
-
-                contenedor_info.success("Trilobite segmentado con éxito.")
-                contenedor_imagen.image(st.session_state["img_final"], caption="Paso 2: Trilobite Segmentado", width="stretch")
-
+            if not st.session_state["img_regla_bytes"]:
+                st.error("No hay imagen de regla disponible para segmentar.")
             else:
-                st.error("Error en la segmentación del trilobite")
+                # Llamada al backend para segmentar el trilobite usando la imagen procesada de la regla
+                result = segmentar_trilobite(image_file, st.session_state["img_regla_bytes"])
+                if result.get("error"):
+                    st.error(result["error"])
+                else:
+                    st.session_state["bbox"] = result["bbox"]
+                    st.session_state["img_final"] = result["img"]
+                    st.session_state["step"] = 2
+
+                    contenedor_info.success("Trilobite segmentado con éxito.")
+                    contenedor_imagen.image(
+                        st.session_state["img_final"],
+                        caption="Paso 2: Trilobite Segmentado",
+                        width="stretch",
+                    )
 
 # --- Modo Interactivo (Medición) ---
 if st.session_state["step"] == 2 and st.session_state["img_final"]:
     
-    # Copia de la imagen para mostrar en el visor (no se modifica la original)
     original = st.session_state["img_final"]
-    w_original, h_original = original.size
-
-    # Definimos un ancho fijo para el visor interactivo (ej. 800px)
-    # Esto asegura que las coordenadas del clic coincidan con el dibujo
-    ANCHO_VISOR = 800
-    ratio_escala = ANCHO_VISOR / w_original
-    alto_visor = int(h_original * ratio_escala)
-    
-    # Redimensionamos la imagen que se muestra
-    img_visor = original.resize((ANCHO_VISOR, alto_visor))
-    # Convertir a RGBA para poder usar transparencias
-    img_visor = img_visor.convert("RGBA")
-
-    # Capa separada para dibujar las cajas semitransparentes
-    overlay = Image.new("RGBA", img_visor.size, (255, 255, 255, 0))
-    draw = ImageDraw.Draw(overlay) 
-
-    # Fuente
-    font = ImageFont.load_default(size=20)
-
-    # Dibujar mediciones guardadas
-    for m in st.session_state["mediciones"]:
-        # Convertir Real -> Visor
-        p1 = (m["p1"][0] * ratio_escala, m["p1"][1] * ratio_escala)
-        p2 = (m["p2"][0] * ratio_escala, m["p2"][1] * ratio_escala)
-        # Dibujar línea
-        draw.line([p1, p2], fill="#00FFFF", width=3)
-        # Dibujar puntos
-        r = 4
-        draw.ellipse([p1[0]-r, p1[1]-r, p1[0]+r, p1[1]+r], fill="#00FFFF")
-        draw.ellipse([p2[0]-r, p2[1]-r, p2[0]+r, p2[1]+r], fill="#00FFFF")
-        # Dibujar etiqueta
-        #draw.text((p1[0], p1[1]-30), f"{m['label']}", fill="white", stroke_width=1, stroke_fill="black", font=font)
-        
-        # Obtener bounding box del texto (left, top, right, bottom)
-        bbox = draw.textbbox((p1[0], p1[1]-20), f"{m['label']}", font=font, anchor="ms", align="center")
-        
-        # Expandir un poco la caja (padding)
-        padding = 4
-        rect_bbox = (bbox[0]-padding, bbox[1]-padding, bbox[2]+padding, bbox[3]+padding)
-
-        # 3. Dibujar rectángulo de fondo negro semitransparente
-        draw.rectangle(rect_bbox, fill=(0, 0, 0, 180)) # El 180 es la opacidad (0-255)
-        
-        # 4. Dibujar texto encima en blanco
-        draw.text(
-            (p1[0], p1[1]-20), 
-            f"{m['label']}", 
-            fill="white", 
-            font=font, 
-            anchor="ms", 
-            align="center"
-        )
-
-    # Combinar la imagen original con el overlay de dibujos
-    img_visor = Image.alpha_composite(img_visor, overlay)
-
-    img_final_visor = img_visor.convert("RGB")
-    draw_temp = ImageDraw.Draw(img_final_visor)
-
-    # Dibujar clics temporales
-    for pt in st.session_state["clicks_temp"]:
-        r = 5
-        draw_temp.ellipse([pt[0]-r, pt[1]-r, pt[0]+r, pt[1]+r], fill="red", outline="white")
-
-    # Si hay dos clics temporales, dibujar la línea entre ellos
-    if len(st.session_state["clicks_temp"]) == 2:
-        p1_t = st.session_state["clicks_temp"][0]
-        p2_t = st.session_state["clicks_temp"][1]
-        draw_temp.line([p1_t, p2_t], fill="red", width=2)
+    img_final_visor, ratio_escala, _ = build_viewer_image(
+        original,
+        st.session_state["mediciones"],
+        st.session_state["clicks_temp"],
+        ANCHO_VISOR,
+    )
 
     # Renderizar componente interactivo
     contenedor_info.info(
@@ -212,9 +143,9 @@ if st.session_state["step"] == 2 and st.session_state["img_final"]:
     )
     with contenedor_imagen:
         value = streamlit_image_coordinates(
-            img_final_visor, 
-            key=f"canvas_{st.session_state['widget_key']}", 
-            width=ANCHO_VISOR
+            img_final_visor,
+            key=f"canvas_{st.session_state['widget_key']}",
+            width=ANCHO_VISOR,
         )
 
     # Capturar lógica de clic
@@ -262,7 +193,6 @@ if st.session_state["step"] == 2 and st.session_state["img_final"]:
         
         # Lista de mediciones guardadas
         if st.session_state["mediciones"]:
-            #st.markdown("##### 📋 Mediciones")
 
             # Lista de diccionarios
             data_for_table = []
@@ -320,5 +250,5 @@ if st.session_state["step"] == 2 and st.session_state["img_final"]:
 
             # Botón para borrar todo
             if st.button("Borrar todas", type="primary"):
-                 st.session_state["mediciones"] = []
-                 st.rerun()
+                st.session_state["mediciones"] = []
+                st.rerun()

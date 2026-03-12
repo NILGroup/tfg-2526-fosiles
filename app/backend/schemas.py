@@ -1,0 +1,22 @@
+from pydantic import BaseModel
+from typing import Optional
+
+
+class RespuestaExito(BaseModel):
+    success: bool = True
+    ratio_px_mm: float
+    imagen_procesada: str
+    mensaje: str = "Cálculo exitoso"
+
+
+class RespuestaError(BaseModel):
+    success: bool = False
+    error: str
+    detalles: Optional[str] = None
+
+
+class RespuestaTrilobite(BaseModel):
+    success: bool = True
+    imagen_procesada: str
+    bbox: dict
+    mensaje: str = "Segmentación exitosa"
