@@ -1,7 +1,8 @@
 import os
 import sys
 from pathlib import Path
-from typing import Union
+from threading import Lock
+from typing import Optional, Union
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
@@ -25,7 +26,20 @@ if not os.path.exists(MODEL_PATH):
 from .service import BackendServices
 
 
-services = BackendServices(MODEL_PATH)
+_services: Optional[BackendServices] = None
+_services_lock = Lock()
+
+
+def get_services() -> BackendServices:
+    global _services
+    if _services is not None:
+        return _services
+
+    with _services_lock:
+        if _services is not None:
+            return _services
+        _services = BackendServices(MODEL_PATH)
+        return _services
 
 
 def create_app() -> FastAPI:
@@ -56,13 +70,14 @@ def create_app() -> FastAPI:
             img = decode_image(contents) # Decodificar la imagen a un array de NumPy
 
             # Procesar la imagen usando los servicios de backend
-            px_mm, res_img, error, detalles = services.procesar_regla(img)
+            px_mm, res_img, escala_ref, error, detalles = get_services().procesar_regla(img)
             if error:
                 return RespuestaError(error=error, detalles=detalles)
 
             return RespuestaExito(
                 ratio_px_mm=px_mm,
                 imagen_procesada=encode_jpg_base64(res_img),
+                escala_ref=escala_ref,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
@@ -87,7 +102,7 @@ def create_app() -> FastAPI:
             img = decode_image(contents) # Decodificar la imagen a un array de NumPy
 
             # Procesar la imagen usando los servicios de backend
-            bbox, res_img, error = services.segmentar_trilobite(img)
+            bbox, res_img, error = get_services().segmentar_trilobite(img)
             if error:
                 return RespuestaError(error=error)
 

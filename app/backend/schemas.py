@@ -6,6 +6,7 @@ class RespuestaExito(BaseModel):
     success: bool = True
     ratio_px_mm: float
     imagen_procesada: str
+    escala_ref: Optional[dict] = None
     mensaje: str = "Cálculo exitoso"
 
 

@@ -69,6 +69,7 @@ if image_file:
         st.session_state["clicks_temp"] = []
         st.session_state["mediciones"] = []
         st.session_state["img_regla_bytes"] = None
+        st.session_state["escala_ref"] = None
 
         # --- PASO 1: REGLA ---
         with contenedor_info.spinner("Detectando regla y calibrando..."):
@@ -80,6 +81,7 @@ if image_file:
                 else:
                     # Almacenamiento de resultados en el estado para su uso en pasos posteriores
                     st.session_state["ratio"] = result["ratio"]
+                    st.session_state["escala_ref"] = result.get("escala_ref")
                     st.session_state["img_regla_bytes"] = result["img_bytes"]
                     st.session_state["step"] = 1
 
@@ -130,6 +132,8 @@ if st.session_state["step"] == 2 and st.session_state["img_final"]:
         st.session_state["mediciones"],
         st.session_state["clicks_temp"],
         ANCHO_VISOR,
+        st.session_state["ratio"],
+        st.session_state["escala_ref"],
     )
 
     # Renderizar componente interactivo
@@ -139,6 +143,7 @@ if st.session_state["step"] == 2 and st.session_state["img_final"]:
         1. Haz clic en **dos puntos** de la imagen para medir la distancia entre ellos.
         2. En la tabla, haz **doble clic** en la etiqueta para editarla.
         3. Para **borrar** una medida, selecciona la fila con el botón situado a su izquierda y haz clic en la papelera.
+        4. Se muestra una **escala de 1 mm entre dos líneas** en la imagen para referencia visual.
         """
     )
     with contenedor_imagen:

@@ -11,6 +11,7 @@ _DEFAULT_STATE = {
     "widget_key": 0,
     "img_regla_bytes": None,
     "bbox": None,
+    "escala_ref": None,
 }
 
 
