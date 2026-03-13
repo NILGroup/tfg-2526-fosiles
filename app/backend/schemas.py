@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import Optional
+from typing import List, Optional
 
 # Respuesta de error general
 class RespuestaError(BaseModel):
@@ -21,3 +21,27 @@ class RespuestaTrilobite(BaseModel):
     imagen_procesada: str
     bbox: dict
     mensaje: str = "Segmentación exitosa"
+
+
+class MascaraCandidata(BaseModel):
+    id: str
+    etiqueta: str
+    score: float
+    area_px: int
+    bbox_xyxy: dict
+    source: Optional[str] = None
+    mascara: str
+
+
+class RespuestaMascaras(BaseModel):
+    success: bool = True
+    imagen_overlay: str
+    mascaras: List[MascaraCandidata]
+    mensaje: str = "Máscaras candidatas generadas"
+
+
+class RespuestaRefinarMascara(BaseModel):
+    success: bool = True
+    imagen_overlay: str
+    mascara: MascaraCandidata
+    mensaje: str = "Máscara refinada"

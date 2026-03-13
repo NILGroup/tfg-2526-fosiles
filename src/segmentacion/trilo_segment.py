@@ -39,11 +39,10 @@ NOTA: para instalar la librería segment_anything, recomendamos seguir las intru
 instalación de su repositorio de GitHub: https://github.com/facebookresearch/segment-anything
 """
 
-from segment_anything import sam_model_registry
-from segment_anything import SamAutomaticMaskGenerator, SamPredictor
+from segment_anything.build_sam import sam_model_registry
+from segment_anything.predictor import SamPredictor
 import torch
 import cv2
-import matplotlib.pyplot as plt
 import numpy as np
 import os
 
@@ -392,8 +391,20 @@ class TrilobiteSegmenter:
         if not os.path.exists(self.checkpoint_path):
             raise FileNotFoundError(f"No se encontró el checkpoint en {self.checkpoint_path}. "
                                     "Descárgalo con: wget https://dl.fbaipublicfiles.com/segment_anything/sam_vit_h_4b8939.pth")
-        
-        self.model = sam_model_registry[self.model_type](checkpoint=self.checkpoint_path)
+
+        # Carga optimizada del checkpoint para minimizar latencia inicial y uso de RAM pico.
+        self.model = sam_model_registry[self.model_type](checkpoint=None)
+        try:
+            state_dict = torch.load(
+                self.checkpoint_path,
+                map_location="cpu",
+                weights_only=True,
+                mmap=True,
+            )
+        except TypeError:
+            state_dict = torch.load(self.checkpoint_path, map_location="cpu")
+
+        self.model.load_state_dict(state_dict)
         self.model.to(device=self.device)
 
     def _get_mask_generator(self, **kwargs):
@@ -403,6 +414,10 @@ class TrilobiteSegmenter:
         :param kwargs: Parámetros opcionales para configurar el generador.
         """
         if self.mask_generator is None:
+            # Import perezoso: evita cargar torchvision durante el arranque
+            # si solo se usan rutas con SamPredictor.
+            from segment_anything.automatic_mask_generator import SamAutomaticMaskGenerator
+
             self.mask_generator = SamAutomaticMaskGenerator(self.model, **kwargs)
         return self.mask_generator
 
@@ -469,6 +484,8 @@ class TrilobiteSegmenter:
         :param box: Opcional. Bounding box de la máscara.
         :param title: Opcional. Título del gráfico.
         """
+        import matplotlib.pyplot as plt
+
         fig, axs = plt.subplots(1, 2, figsize=(14, 10))
 
         axs[0].imshow(image)
@@ -551,6 +568,8 @@ class TrilobiteSegmenter:
         :param macro: Lista de máscaras macro.
         :param micro: Lista de máscaras micro.
         """
+        import matplotlib.pyplot as plt
+
         fig, axs = plt.subplots(1, 4, figsize=(24, 6))
         
         # 1. Original

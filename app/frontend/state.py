@@ -12,6 +12,18 @@ _DEFAULT_STATE = {
     "img_regla_bytes": None,
     "bbox": None,
     "escala_ref": None,
+    "modo_interactivo": "Medición",
+    "mascaras_candidatas": [],
+    "mascara_seleccionada_id": None,
+    "tipo_prompt_mascara": "Positivo",
+    "prompts_positivos": [],
+    "prompts_negativos": [],
+    "ultimo_click_mascara": None,
+    "ultimo_click_mascara_real": None,
+    "mask_widget_key": 0,
+    "auto_mascaras_intentadas": False,
+    "modo_click_mascara": "Mixto (recomendado)",
+    "historial_estado_partes": [],
 }
 
 
