@@ -103,11 +103,11 @@ class DetectorRegla:
         current_margin = margin_pixel
         best_mask, best_score = self._ejecutar_inferencia(w, h, current_margin)
 
-        print(f"--> Intento 1 (Margen {current_margin}px): Score {best_score:.3f}")
+        #print(f"--> Intento 1 (Margen {current_margin}px): Score {best_score:.3f}")
 
         # 3. Lógica de reintento (Retry)
         if best_score < score_minimo and auto_retry:
-            print(f"    ... Score bajo (< {score_minimo}). Intentando ampliar búsqueda.")
+            #print(f"    ... Score bajo (< {score_minimo}). Intentando ampliar búsqueda.")
             
             # Ampliamos el margen significativamente
             new_margin = current_margin + EXPANDIR_MARGEN
@@ -116,16 +116,16 @@ class DetectorRegla:
             if new_margin < min(h, w) // 2:
                 mask_new, score_new = self._ejecutar_inferencia(w, h, new_margin)
                 
-                print(f"--> Intento 2 (Margen {new_margin}px): Score {score_new:.3f}")
+                #print(f"--> Intento 2 (Margen {new_margin}px): Score {score_new:.3f}")
 
                 # Si el nuevo intento es mejor, nos lo quedamos
                 if score_new > best_score:
-                    print("    ... El segundo intento mejoró el resultado. Actualizando.")
+                    #print("    ... El segundo intento mejoró el resultado. Actualizando.")
                     best_mask = mask_new
                     best_score = score_new
                     current_margin = new_margin
-                else:
-                    print("    ... El segundo intento no mejoró. Manteniendo el primero.")
+                #else:
+                    #print("    ... El segundo intento no mejoró. Manteniendo el primero.")
 
         # 4. Validación final (Rectangularidad y Score)
         es_valida = self._validar_resultado(best_mask, best_score, score_minimo)
@@ -290,13 +290,13 @@ class DetectorRegla:
         """
         # Filtro 1: Score
         if score < min_score:
-            print(f"    ... Rechazado por Score bajo ({score:.3f} < {min_score})")
+            #print(f"    ... Rechazado por Score bajo ({score:.3f} < {min_score})")
             return False
         
         # Filtro 2: Rectangularidad
         rect_val, _ = self._calcular_rectangularidad(mask)
         if rect_val < UMBRAL_RECTANGULARIDAD:
-            print(f"    ... Rechazado por forma no rectangular ({rect_val:.2f})")
+            #print(f"    ... Rechazado por forma no rectangular ({rect_val:.2f})")
             return False
             
         return True

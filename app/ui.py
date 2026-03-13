@@ -143,7 +143,6 @@ if st.session_state["step"] == 2 and st.session_state["img_final"]:
         1. Haz clic en **dos puntos** de la imagen para medir la distancia entre ellos.
         2. En la tabla, haz **doble clic** en la etiqueta para editarla.
         3. Para **borrar** una medida, selecciona la fila con el botón situado a su izquierda y haz clic en la papelera.
-        4. Se muestra una **escala de 1 mm entre dos líneas** en la imagen para referencia visual.
         """
     )
     with contenedor_imagen:

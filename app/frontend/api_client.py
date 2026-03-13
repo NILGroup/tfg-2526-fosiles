@@ -24,7 +24,7 @@ def procesar_regla(image_file) -> Dict[str, Optional[object]]:
 
     return {
         "ratio": data["ratio_px_mm"],
-        "escala_ref": data.get("escala_ref"),
+        "escala_ref": data["escala_ref"],
         "img_bytes": img_bytes,
         "img": img,
     }

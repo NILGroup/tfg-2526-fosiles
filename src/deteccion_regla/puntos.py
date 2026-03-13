@@ -40,6 +40,12 @@ class AnalizadorRegla:
             distance_min (int): Distancia mínima en píxeles entre marcas.
             prominence (float): Prominencia vertical requerida para un pico.
         """
+        self.peaks = None # Marcas detectadas (find_peaks)
+        self.distancias = None # Distancias entre marcas consecutivas
+        self.px_por_mm = None # Relación píxeles por milímetro calculada
+        self.es_horizontal = None # Orientación de la regla (True=horizontal, False=vertical)
+
+        # Parámetros de detección de picos para la función find_peaks
         self.height_min = height_min
         self.distance_min = distance_min
         self.prominence = prominence
@@ -101,7 +107,7 @@ class AnalizadorRegla:
 
     def _encontrar_picos(self, perfil):
         """Detecta las marcas negras usando scipy."""
-        # Usamos los parámetros configurados en __init__
+        # Se usan los parámetros configurados en __init__
         peaks, _ = find_peaks(
             perfil, 
             height=self.height_min, 
@@ -109,6 +115,40 @@ class AnalizadorRegla:
             prominence=self.prominence
         )
         return peaks
+    
+    def calcular_escala_referencia(self, mask):
+        """Genera una escala de referencia de 1mm a partir del ratio px/mm calculado.
+        El objetivo es mostrar una escala visual en la imagen original para validar la detección."""
+        if len(self.peaks) < 2:
+            return None
+
+        # Elegir el par de marcas consecutivas más representativo de 1 mm
+        idx_par = int(np.argmin(np.abs(self.distancias - self.px_por_mm)))
+        p1 = int(self.peaks[idx_par])
+        p2 = int(self.peaks[idx_par + 1])
+
+        bbox = self._obtener_bbox(mask)
+        if bbox is None:
+            return None
+            
+        x_min, x_max, y_min, y_max = bbox
+
+        escala_ref = {
+            "orientation": "horizontal" if self.es_horizontal else "vertical",
+            "x_min": int(x_min),
+            "x_max": int(x_max),
+            "y_min": int(y_min),
+            "y_max": int(y_max),
+        }
+
+        if self.es_horizontal:
+            escala_ref["mark_1"] = {"x": int(x_min + p1)}
+            escala_ref["mark_2"] = {"x": int(x_min + p2)}
+        else:
+            escala_ref["mark_1"] = {"y": int(y_min + p1)}
+            escala_ref["mark_2"] = {"y": int(y_min + p2)}
+
+        return escala_ref
 
     def mostrar_resultados(self, roi_gray, perfil, peaks, px_por_mm, es_horizontal):
         """Visualiza el proceso de detección."""
@@ -153,21 +193,21 @@ class AnalizadorRegla:
             raise ValueError("No se pudo extraer la ROI de la máscara proporcionada.")
 
         # 2. Perfilado
-        es_horizontal = self._determinar_orientacion(h, w)
-        perfil = self._obtener_perfil(roi_gray, es_horizontal)
+        self.es_horizontal = self._determinar_orientacion(h, w)
+        perfil = self._obtener_perfil(roi_gray, self.es_horizontal)
 
         # 3. Detección
-        peaks = self._encontrar_picos(perfil)
+        self.peaks = self._encontrar_picos(perfil)
 
-        if len(peaks) < 2:
+        if len(self.peaks) < 2:
             return 0.0, 0
 
         # 4. Cálculo
-        distancias = np.diff(peaks) # diff calcula la diferencia entre el elemento i y el i+1
-        px_por_mm = np.median(distancias) # Usamos la MEDIANA para mayor robustez frente a outliers
+        self.distancias = np.diff(self.peaks) # diff calcula la diferencia entre el elemento i y el i+1
+        self.px_por_mm = np.median(self.distancias) # Usamos la MEDIANA para mayor robustez frente a outliers
 
         # 5. Visualización opcional
         if visualizar:
-            self.mostrar_resultados(roi_gray, perfil, peaks, px_por_mm, es_horizontal)
+            self.mostrar_resultados(roi_gray, perfil, self.peaks, self.px_por_mm, self.es_horizontal)
 
-        return px_por_mm, len(peaks)
+        return self.px_por_mm, len(self.peaks)

@@ -30,44 +30,14 @@ class BackendServices:
         _, mask, _, success, _ = self.detector.detectar(img)
         if not success:
             return None, None, None, "No se detectó ninguna regla", "El score de confianza fue muy bajo."
+        
+        # Cálculo del ratio px/mm
+        px_mm, num_marcas = self.analizador.analizar(img, mask, visualizar=False)
+        if num_marcas == 0:
+            return None, None, "Regla detectada sin marcas legibles", ""
 
-        # Perfilado de la regla para obtener ratio y marcas reales
-        roi_gray, h, w = self.analizador._calcular_roi(img, mask)
-        if roi_gray is None:
-            return None, None, None, "No se pudo extraer la región de la regla", ""
-
-        es_horizontal = self.analizador._determinar_orientacion(h, w)
-        perfil = self.analizador._obtener_perfil(roi_gray, es_horizontal)
-        peaks = self.analizador._encontrar_picos(perfil)
-        if len(peaks) < 2:
-            return None, None, None, "Regla detectada sin marcas legibles", ""
-
-        distancias = np.diff(peaks)
-        px_mm = float(np.median(distancias))
-
-        # Elegir el par de marcas consecutivas más representativo de 1 mm
-        idx_par = int(np.argmin(np.abs(distancias - px_mm)))
-        p1 = int(peaks[idx_par])
-        p2 = int(peaks[idx_par + 1])
-
-        bbox = self.analizador._obtener_bbox(mask)
-        if bbox is None:
-            return None, None, None, "No se pudo ubicar la regla en la imagen", ""
-
-        x_min, x_max, y_min, y_max = bbox
-        escala_ref: Dict[str, Any] = {
-            "orientation": "horizontal" if es_horizontal else "vertical",
-            "x_min": int(x_min),
-            "x_max": int(x_max),
-            "y_min": int(y_min),
-            "y_max": int(y_max),
-        }
-        if es_horizontal:
-            escala_ref["mark_1"] = {"x": int(x_min + p1)}
-            escala_ref["mark_2"] = {"x": int(x_min + p2)}
-        else:
-            escala_ref["mark_1"] = {"y": int(y_min + p1)}
-            escala_ref["mark_2"] = {"y": int(y_min + p2)}
+        # Cálculo de la escala de referencia para visualización
+        escala_ref = self.analizador.calcular_escala_referencia(mask)
 
         res_img = overlay_mask(img, mask, alpha=0.3)
         return px_mm, res_img, escala_ref, None, None
