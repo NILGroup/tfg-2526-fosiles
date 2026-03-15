@@ -2,40 +2,46 @@ import os
 import sys
 import json
 from pathlib import Path
-from threading import Lock, Thread
-from typing import TYPE_CHECKING, Optional, Union, List, Tuple
+from typing import Union, List, Tuple
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
+# Importar funciones para procesar imágenes y máscaras
 from .image_utils import decode_image, decode_mask_base64, encode_jpg_base64, encode_mask_base64
+
+# Esquemas de respuesta para la API
 from .schemas import (
     MascaraCandidata,
     RespuestaError,
     RespuestaExito,
     RespuestaMascaras,
+    RespuestaPunto,
     RespuestaRefinarMascara,
     RespuestaTrilobite,
 )
 
-
+# --- Configuración del proyecto y carga del modelo ---
 def _ensure_project_root_on_path() -> Path:
     project_root = Path(__file__).resolve().parents[2]
     if str(project_root) not in sys.path:
         sys.path.append(str(project_root))
     return project_root
 
-
 PROJECT_ROOT = _ensure_project_root_on_path()
 MODEL_PATH = str(PROJECT_ROOT / "models" / "sam_vit_h_4b8939.pth")
 
 if not os.path.exists(MODEL_PATH):
     raise RuntimeError(f"No se encontró el modelo en {MODEL_PATH}")
+# -----------------------------------------------------
 
-
+# Importar servicios de backend
 from .service import BackendServices
 services = BackendServices(MODEL_PATH)
 
 def _parse_points(raw: str) -> List[Tuple[float, float]]:
+    """Parsea una cadena JSON que representa una lista de puntos (x, y) y 
+    devuelve una lista de tuplas de coordenadas que representan los prompts (clics)
+    positivos/negativos introducidos por el usuario."""
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -57,15 +63,17 @@ def _parse_points(raw: str) -> List[Tuple[float, float]]:
         points.append((x, y))
     return points
 
-
+# Inicialización de la app
 def create_app() -> FastAPI:
     app = FastAPI(title="TFG Fósiles")
 
+    # --- ENDPOINT RAÍZ ------------------
     @app.get("/")
     def read_root():
         """Endpoint raíz para verificar que la API está funcionando."""
         return {"message": "API de TFG Fósiles."}
 
+    # --- ENDPOINT REGLA ------------------
     @app.post(
         "/procesar-regla/",
         response_model=Union[RespuestaExito, RespuestaError],
@@ -102,6 +110,7 @@ def create_app() -> FastAPI:
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc))
 
+    # --- ENDPOINT SEGMENTAR TRILOBITE ------------------
     @app.post(
         "/segmentar-trilobite/",
         response_model=Union[RespuestaTrilobite, RespuestaError],
@@ -133,47 +142,30 @@ def create_app() -> FastAPI:
         except Exception as exc:
             return RespuestaError(error=str(exc))
 
+    # --- ENDPOINT SEGMENTAR CON PUNTO ------------------
     @app.post(
-        "/segmentar-mascaras/",
-        response_model=Union[RespuestaMascaras, RespuestaError],
+        "/segmentar-punto/",
+        response_model=Union[RespuestaPunto, RespuestaError],
     )
-    async def segmentar_mascaras(
+    async def segmentar_punto(
         file: UploadFile = File(...),
-        max_mascaras: int = Form(8),
+        x: float = Form(...),
+        y: float = Form(...)
     ):
-        """Genera máscaras candidatas para edición manual."""
-
+        """Endpoint para segmentar a partir de un click en la imagen."""
         if file.content_type not in ["image/jpeg", "image/png"]:
             raise HTTPException(status_code=400, detail="Imagen inválida")
 
         try:
-            contents = await file.read()
-            img = decode_image(contents)
+            contents = await file.read() # Leer el contenido del archivo subido
+            img = decode_image(contents) # Decodificar la imagen a un array de NumPy
 
-            masks, preview_img, error = services.segmentar_mascaras_candidatas(
-                img, max_masks=max_mascaras
-            )
-            if error:
-                return RespuestaError(error=error)
-            if not masks or preview_img is None:
-                return RespuestaError(error="No se generaron máscaras candidatas")
+            res_img, error = services.segmentar_con_punto(img, x, y)
+            if error or res_img is None:
+                return RespuestaError(error=error or "Error desconocido")
 
-            payload_masks = [
-                MascaraCandidata(
-                    id=m["id"],
-                    etiqueta=m["etiqueta"],
-                    score=float(m["score"]),
-                    area_px=int(m["area_px"]),
-                    bbox_xyxy=m["bbox_xyxy"],
-                    source=m.get("source"),
-                    mascara=encode_mask_base64(m["mask"]),
-                )
-                for m in masks
-            ]
-
-            return RespuestaMascaras(
-                imagen_overlay=encode_jpg_base64(preview_img),
-                mascaras=payload_masks,
+            return RespuestaPunto(
+                imagen_procesada=encode_jpg_base64(res_img),
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
@@ -182,58 +174,113 @@ def create_app() -> FastAPI:
         except Exception as exc:
             return RespuestaError(error=str(exc))
 
-    @app.post(
-        "/refinar-mascara/",
-        response_model=Union[RespuestaRefinarMascara, RespuestaError],
-    )
-    async def refinar_mascara(
-        file: UploadFile = File(...),
-        mascara_seleccionada: str = Form(...),
-        mascara_id: str = Form("mask_refined"),
-        etiqueta: str = Form("Máscara refinada"),
-        source: str = Form("manual"),
-        prompts_positivos: str = Form("[]"),
-        prompts_negativos: str = Form("[]"),
-    ):
-        """Refina una máscara seleccionada usando prompts positivos/negativos."""
+    # # --- ENDPOINT SEGMENTAR MÁSCARAS -------------------
+    # @app.post(
+    #     "/segmentar-mascaras/",
+    #     response_model=Union[RespuestaMascaras, RespuestaError],
+    # )
+    # async def segmentar_mascaras(
+    #     file: UploadFile = File(...),
+    #     max_mascaras: int = Form(8),
+    # ):
+    #     """Endpoint para generar máscaras candidatas para edición manual."""
 
-        if file.content_type not in ["image/jpeg", "image/png"]:
-            raise HTTPException(status_code=400, detail="Imagen inválida")
+    #     if file.content_type not in ["image/jpeg", "image/png"]:
+    #         raise HTTPException(status_code=400, detail="Imagen inválida")
 
-        try:
-            contents = await file.read()
-            img = decode_image(contents)
-            selected_mask = decode_mask_base64(mascara_seleccionada)
-            positivos = _parse_points(prompts_positivos)
-            negativos = _parse_points(prompts_negativos)
+    #     try:
+    #         contents = await file.read() # Leer el contenido del archivo subido
+    #         img = decode_image(contents) # Decodificar la imagen a un array de NumPy
 
-            refined, preview_img, error = services.refinar_mascara_con_prompts(
-                img=img,
-                selected_mask=selected_mask,
-                positivos=positivos,
-                negativos=negativos,
-            )
-            if error or refined is None or preview_img is None:
-                return RespuestaError(error=error or "No se pudo refinar la máscara")
+    #         # Procesar la imagen usando los servicios de backend
+    #         masks, preview_img, error = services.segmentar_mascaras_candidatas(
+    #             img, max_masks=max_mascaras
+    #         )
+    #         if error:
+    #             return RespuestaError(error=error)
+            
+    #         if not masks or preview_img is None:
+    #             return RespuestaError(error="No se generaron máscaras candidatas")
 
-            mask_payload = MascaraCandidata(
-                id=mascara_id,
-                etiqueta=etiqueta,
-                score=float(refined["score"]),
-                area_px=int(refined["area_px"]),
-                bbox_xyxy=refined["bbox_xyxy"],
-                source=source or "manual",
-                mascara=encode_mask_base64(refined["mask"]),
-            )
-            return RespuestaRefinarMascara(
-                imagen_overlay=encode_jpg_base64(preview_img),
-                mascara=mask_payload,
-            )
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc))
-        except HTTPException:
-            raise
-        except Exception as exc:
-            return RespuestaError(error=str(exc))
+    #         payload_masks = [
+    #             MascaraCandidata(
+    #                 id=m["id"],
+    #                 etiqueta=m["etiqueta"],
+    #                 score=float(m["score"]),
+    #                 area_px=int(m["area_px"]),
+    #                 bbox_xyxy=m["bbox_xyxy"],
+    #                 source=m.get("source"),
+    #                 mascara=encode_mask_base64(m["mask"]),
+    #             )
+    #             for m in masks
+    #         ]
+
+    #         return RespuestaMascaras(
+    #             imagen_overlay=encode_jpg_base64(preview_img),
+    #             mascaras=payload_masks,
+    #         )
+    #     except ValueError as exc:
+    #         raise HTTPException(status_code=400, detail=str(exc))
+    #     except HTTPException:
+    #         raise
+    #     except Exception as exc:
+    #         return RespuestaError(error=str(exc))
+
+    # # --- ENDPOINT REFINAR MÁSCARA ----------------------
+    # @app.post(
+    #     "/refinar-mascara/",
+    #     response_model=Union[RespuestaRefinarMascara, RespuestaError],
+    # )
+    # async def refinar_mascara(
+    #     file: UploadFile = File(...),
+    #     mascara_seleccionada: str = Form(...),
+    #     mascara_id: str = Form("mask_refined"),
+    #     etiqueta: str = Form("Máscara refinada"),
+    #     source: str = Form("manual"),
+    #     prompts_positivos: str = Form("[]"),
+    #     prompts_negativos: str = Form("[]"),
+    # ):
+    #     """Endpoint para refinar una máscara seleccionada usando prompts positivos/negativos."""
+
+    #     if file.content_type not in ["image/jpeg", "image/png"]:
+    #         raise HTTPException(status_code=400, detail="Imagen inválida")
+
+    #     try:
+    #         contents = await file.read() # Leer el contenido del archivo subido
+    #         img = decode_image(contents) # Decodificar la imagen a un array de NumPy
+
+    #         selected_mask = decode_mask_base64(mascara_seleccionada)
+    #         positivos = _parse_points(prompts_positivos)
+    #         negativos = _parse_points(prompts_negativos)
+
+    #         # Refinar la máscara usando los servicios de backend
+    #         refined, preview_img, error = services.refinar_mascara_con_prompts(
+    #             img=img,
+    #             selected_mask=selected_mask,
+    #             positivos=positivos,
+    #             negativos=negativos,
+    #         )
+    #         if error or refined is None or preview_img is None:
+    #             return RespuestaError(error=error or "No se pudo refinar la máscara")
+
+    #         mask_payload = MascaraCandidata(
+    #             id=mascara_id,
+    #             etiqueta=etiqueta,
+    #             score=float(refined["score"]),
+    #             area_px=int(refined["area_px"]),
+    #             bbox_xyxy=refined["bbox_xyxy"],
+    #             source=source or "manual",
+    #             mascara=encode_mask_base64(refined["mask"]),
+    #         )
+    #         return RespuestaRefinarMascara(
+    #             imagen_overlay=encode_jpg_base64(preview_img),
+    #             mascara=mask_payload,
+    #         )
+    #     except ValueError as exc:
+    #         raise HTTPException(status_code=400, detail=str(exc))
+    #     except HTTPException:
+    #         raise
+    #     except Exception as exc:
+    #         return RespuestaError(error=str(exc))
 
     return app

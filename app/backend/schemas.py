@@ -40,6 +40,11 @@ class RespuestaMascaras(BaseModel):
     mensaje: str = "Máscaras candidatas generadas"
 
 
+class RespuestaPunto(BaseModel):
+    success: bool = True
+    imagen_procesada: str
+    mensaje: str = "Segmentación por punto exitosa"
+
 class RespuestaRefinarMascara(BaseModel):
     success: bool = True
     imagen_overlay: str

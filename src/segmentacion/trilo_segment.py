@@ -347,7 +347,7 @@ class TrilobiteSegmenter:
         """
         Usa un box prompt como input de SAM. Se devuelven 3 máscaras.
 
-        :param image_path: image_path: Ruta de la imagen.
+        :param image_path: Ruta de la imagen o imagen en formato array.
         :param box: Opcional. Input box.
         :returns image: Imagen.
         :returns masks: NumPy Arrat de las máscaras generadas con shape (3, H, W).
@@ -379,6 +379,48 @@ class TrilobiteSegmenter:
         )
 
         return image, masks, box, scores
+    
+    def segmentar_por_punto(self, image_input, point=None, update_embeddings=True):
+        """
+        Usa un point prompt (un punto x,y) como input de SAM. Se devuelve 1 máscara.
+
+        :param image_input: Ruta de la imagen o imagen en formato array.
+        :param point: Opcional. Tupla o lista con las coordenadas (x,y) del input point.
+        :returns image: Imagen.
+        :returns masks: NumPy Array de las máscaras generadas con shape (1, H, W).
+        :returns point: Punto usado como prompt.
+        :returns scores: Score asociado a cada máscara generada.
+        """
+        # Cargar imagen
+        image = self._cargar_imagen(image_input)
+        h_orig, w_orig, _ = image.shape
+
+        # Cargar SamPredictor
+        predictor = self._get_predictor()
+
+        # Solo se recalculan los emdeddings si se ha cambiado la imagen o es la primera vez que se llama al predictor
+        if update_embeddings:
+            predictor.set_image(image)
+
+        if point is None:
+            # Si no hay punto, se define el centro de la imagen por defecto
+            cx, cy = w_orig // 2, h_orig // 2
+            point = (cx, cy)
+            
+        # SAM espera que las coordenadas sean float32 y tengan la forma (N, 2)
+        point_coords = np.array([point], dtype=np.float32)
+        
+        # Etiqueta 1 significa "foreground" (punto positivo de inclusión)
+        point_labels = np.array([1], dtype=np.int32)
+        
+        # Genera máscaras acordes al input dado
+        mask, score, logits = predictor.predict(
+            point_coords=point_coords, 
+            point_labels=point_labels,
+            multimask_output=False # Se devuelve 1 máscara
+        )
+
+        return image, mask[0], point, score
 
     # ---------------------------------------------------------
     # MÉTODOS INTERNOS (Privados)
