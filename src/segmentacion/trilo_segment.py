@@ -80,6 +80,10 @@ class TrilobiteSegmenter:
             self._cargar_modelo()
         self.mask_generator = None
         self.predictor = None
+
+        # Atributos de la imagen para evitar recalcular embeddings
+        self._last_image_shape = None
+        self._last_image_mean = None
         
     # ---------------------------------------------------------
     # MÉTODOS PÚBLICOS
@@ -380,7 +384,7 @@ class TrilobiteSegmenter:
 
         return image, masks, box, scores
     
-    def segmentar_por_punto(self, image_input, point=None, update_embeddings=True):
+    def segmentar_por_punto(self, image_input, point=None):
         """
         Usa un point prompt (un punto x,y) como input de SAM. Se devuelve 1 máscara.
 
@@ -399,9 +403,13 @@ class TrilobiteSegmenter:
         predictor = self._get_predictor()
 
         # Solo se recalculan los emdeddings si se ha cambiado la imagen o es la primera vez que se llama al predictor
-        if update_embeddings:
+        current_mean = image.mean()
+        if self._last_image_shape != image.shape or self._last_image_mean != current_mean:
+            # Es una imagen nueva
             predictor.set_image(image)
-
+            self._last_image_shape = image.shape
+            self._last_image_mean = current_mean
+            
         if point is None:
             # Si no hay punto, se define el centro de la imagen por defecto
             cx, cy = w_orig // 2, h_orig // 2

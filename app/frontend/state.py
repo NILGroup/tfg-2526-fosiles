@@ -24,7 +24,9 @@ _DEFAULT_STATE = {
     # "auto_mascaras_intentadas": False,
     # "modo_click_mascara": "Mixto (recomendado)",
     # "historial_estado_partes": [],
-    "mascaras_generadas": [],
+    "img_orig_bytes": None, # Imagen original en bytes
+    "mascaras_generadas": [], # Máscaras generadas por punto, con su info (id, x, y, img, img_bytes)
+    "mask_table_selection": None, # Estado de la selección en la tabla de máscaras
 }
 
 

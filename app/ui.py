@@ -556,8 +556,8 @@ if image_file:
         else:
             # En modo máscaras sin paso 0 completado, mostramos la imagen normal y el modo
             st.session_state["img_final"] = Image.open(image_file).convert("RGB")
-            # Guardamos los bytes originales para simulaciones de máscara cruda
-            st.session_state["img_regla_bytes"] = image_file.getvalue()
+            # Guardamos los bytes de la imagen original
+            st.session_state["img_orig_bytes"] = image_file.getvalue()
             # Mostramos el modo máscara directamente
             render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contenedor_lista_medidas)
 

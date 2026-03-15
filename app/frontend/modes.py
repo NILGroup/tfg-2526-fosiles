@@ -151,12 +151,29 @@ from PIL import Image
 def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contenedor_lista_medidas) -> None:
     """Interfaz para el modo de máscara generada por un clic."""
 
-    # Comprobar si ya hay imágenes con máscaras superpuestas en el historial
-    if st.session_state.get("mascaras_generadas"):
-        # Coger la imagen con la máscara de la última generada
-        base_img = st.session_state["mascaras_generadas"][-1]["img"].convert("RGB")
+    # Recuperar la selección de la tabla antes de dibujar la imagen
+    seleccion_indice = -1
+    
+    # Si se acaba de generar una máscara, se muestra
+    if st.session_state.get("fuerza_mostrar_indice") is not None:
+        seleccion_indice = st.session_state["fuerza_mostrar_indice"]
+        # Limpiamos el flag para que las siguientes interacciones usen la selección normal
+        del st.session_state["fuerza_mostrar_indice"]
+
+    # Si no, se lee la selección de la tabla (si existe)
+    elif "mask_table_selection" in st.session_state:
+        df_selection = st.session_state["mask_table_selection"]
+        if isinstance(df_selection, dict) and "selection" in df_selection:
+            filas_seleccionadas = df_selection["selection"].get("rows", [])
+            if filas_seleccionadas:
+                seleccion_indice = filas_seleccionadas[0] # Solo permitimos una (single-row)
+
+    # Elegir qué imagen usar como base según la selección
+    if seleccion_indice >= 0 and st.session_state.get("mascaras_generadas"):
+        # Coger la imagen de la máscara seleccionada en la tabla
+        base_img = st.session_state["mascaras_generadas"][seleccion_indice]["img"].convert("RGB")
     else:
-        # Si no hay ninguna, usar la imagen original
+        # Si no hay ninguna seleccionada (o la lista está vacía), usar la imagen original
         image_file.seek(0)
         base_img = Image.open(image_file).convert("RGB")
         
@@ -170,7 +187,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
         """
         **Modo Máscaras por Punto:**
         1. Haz clic en **un punto** de la imagen para segmentar una nueva área.
-        2. En la tabla se irá mostrando el historial.
+        2. Selecciona una fila en la tabla para visualizar la máscara correspondiente.
         """
     )
 
@@ -193,7 +210,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             with contenedor_info.spinner("Generando máscara..."):
                 result = segmentar_punto(
                     image_file=image_file,
-                    img_bytes=st.session_state["img_regla_bytes"],
+                    img_bytes=st.session_state["img_orig_bytes"],
                     x=point_real[0],
                     y=point_real[1]
                 )
@@ -212,6 +229,10 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                         "img_bytes": result["img_bytes"]
                     })
                     st.session_state["mask_widget_key"] += 1
+
+                    # Flag para forzar la visualización sin intentar escribir en widgets controlados
+                    st.session_state["fuerza_mostrar_indice"] = len(st.session_state["mascaras_generadas"]) - 1
+
                     st.rerun()
 
     # Tabla con las máscaras generadas
@@ -226,10 +247,19 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                         "Y": m["y"],
                     }
                 )
-            
-            st.dataframe(data_for_table, hide_index=True)
+
+            # Tabla interactiva
+            st.dataframe(
+                data_for_table, 
+                hide_index=True,
+                on_select="rerun",           # Re-renderiza al seleccionar algo
+                selection_mode="single-row", # Solo una o ninguna
+                key="mask_table_selection"   # Guarda el estado de la selección aquí
+            )
             
             if st.button("Borrar todas", type="primary", key="btn_borrar_mascaras"):
                 st.session_state["mascaras_generadas"] = []
                 st.session_state["ultimo_click_mascara"] = None
+                if "mask_table_selection" in st.session_state:
+                    del st.session_state["mask_table_selection"]
                 st.rerun()

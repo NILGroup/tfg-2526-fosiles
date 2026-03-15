@@ -263,7 +263,7 @@ class BackendServices:
         self.detector = DetectorRegla(model_path)
         self.analizador = AnalizadorRegla()
         self.segmentador = TrilobiteSegmenter(shared_model=self.detector.get_model())
-        self.pipeline_cfg = PipelineConfig()
+        #self.pipeline_cfg = PipelineConfig()
 
     def procesar_regla(
         self, img: np.ndarray
