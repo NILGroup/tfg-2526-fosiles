@@ -31,67 +31,9 @@ MODEL_PATH = str(PROJECT_ROOT / "models" / "sam_vit_h_4b8939.pth")
 if not os.path.exists(MODEL_PATH):
     raise RuntimeError(f"No se encontró el modelo en {MODEL_PATH}")
 
-if TYPE_CHECKING:
-    from .service import BackendServices
 
-_services: Optional["BackendServices"] = None
-_services_lock = Lock()
-_services_loading = False
-_services_error: Optional[str] = None
-
-
-def _build_services_once() -> None:
-    global _services, _services_loading, _services_error
-
-    try:
-        # Import perezoso para no penalizar el arranque de FastAPI
-        # con cargas pesadas de torch/SAM hasta la primera petición.
-        from .service import BackendServices
-
-        _services = BackendServices(MODEL_PATH)
-        _services_error = None
-    except Exception as exc:
-        _services_error = str(exc)
-    finally:
-        _services_loading = False
-
-
-def _warm_services_async() -> None:
-    global _services_loading
-    if _services is not None or _services_loading:
-        return
-    _services_loading = True
-    Thread(target=_build_services_once, daemon=True).start()
-
-
-def get_services(block: bool = True) -> Optional["BackendServices"]:
-    global _services, _services_loading, _services_error
-    if _services is not None:
-        return _services
-
-    if not block:
-        _warm_services_async()
-        return None
-
-    with _services_lock:
-        if _services is not None:
-            return _services
-        _services_loading = True
-        try:
-            _build_services_once()
-        except Exception:
-            _services_loading = False
-            raise
-        if _services is None and _services_error:
-            raise RuntimeError(_services_error)
-        return _services
-
-
-def _services_unavailable_error() -> str:
-    if _services_error:
-        return f"No se pudo inicializar SAM: {_services_error}"
-    return "Modelo SAM inicializándose. Reintenta en unos segundos."
-
+from .service import BackendServices
+services = BackendServices(MODEL_PATH)
 
 def _parse_points(raw: str) -> List[Tuple[float, float]]:
     try:
@@ -119,25 +61,10 @@ def _parse_points(raw: str) -> List[Tuple[float, float]]:
 def create_app() -> FastAPI:
     app = FastAPI(title="TFG Fósiles")
 
-    @app.on_event("startup")
-    def _startup_warm_services():
-        # Arranca la carga del modelo al iniciar el servidor para
-        # evitar timeouts en la primera petición de usuario.
-        _warm_services_async()
-
     @app.get("/")
     def read_root():
         """Endpoint raíz para verificar que la API está funcionando."""
         return {"message": "API de TFG Fósiles."}
-
-    @app.get("/estado-modelo/")
-    def estado_modelo():
-        """Estado de inicialización del modelo SAM compartido."""
-        return {
-            "ready": _services is not None,
-            "loading": bool(_services_loading),
-            "error": _services_error,
-        }
 
     @app.post(
         "/procesar-regla/",
@@ -159,9 +86,6 @@ def create_app() -> FastAPI:
             img = decode_image(contents) # Decodificar la imagen a un array de NumPy
 
             # Procesar la imagen usando los servicios de backend
-            services = get_services(block=False)
-            if services is None:
-                return RespuestaError(error=_services_unavailable_error(), detalles="")
             px_mm, res_img, escala_ref, error, detalles = services.procesar_regla(img)
             if error:
                 return RespuestaError(error=error, detalles=detalles)
@@ -194,9 +118,6 @@ def create_app() -> FastAPI:
             img = decode_image(contents) # Decodificar la imagen a un array de NumPy
 
             # Procesar la imagen usando los servicios de backend
-            services = get_services(block=False)
-            if services is None:
-                return RespuestaError(error=_services_unavailable_error())
             bbox, res_img, error = services.segmentar_trilobite(img)
             if error:
                 return RespuestaError(error=error)
@@ -228,9 +149,6 @@ def create_app() -> FastAPI:
         try:
             contents = await file.read()
             img = decode_image(contents)
-            services = get_services(block=False)
-            if services is None:
-                return RespuestaError(error=_services_unavailable_error())
 
             masks, preview_img, error = services.segmentar_mascaras_candidatas(
                 img, max_masks=max_mascaras
@@ -288,10 +206,6 @@ def create_app() -> FastAPI:
             selected_mask = decode_mask_base64(mascara_seleccionada)
             positivos = _parse_points(prompts_positivos)
             negativos = _parse_points(prompts_negativos)
-
-            services = get_services(block=False)
-            if services is None:
-                return RespuestaError(error=_services_unavailable_error())
 
             refined, preview_img, error = services.refinar_mascara_con_prompts(
                 img=img,

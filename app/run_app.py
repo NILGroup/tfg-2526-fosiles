@@ -17,33 +17,13 @@ def _terminate(proc: Popen, timeout: float = 5.0) -> None:
 
 def main() -> int:
     project_root = Path(__file__).resolve().parents[1]
-    fastapi_cmd = [
-        sys.executable,
-        "-m",
-        "uvicorn",
-        "app.main:app",
-        "--host",
-        "127.0.0.1",
-        "--port",
-        "8000",
-    ]
 
     fastapi_proc = Popen(
-        fastapi_cmd,
+        [sys.executable, "-m", "fastapi", "dev", "app/main.py"],
         cwd=project_root,
     )
     streamlit_proc = Popen(
-        [
-            sys.executable,
-            "-m",
-            "streamlit",
-            "run",
-            "app/ui.py",
-            "--server.runOnSave",
-            "false",
-            "--server.fileWatcherType",
-            "none",
-        ],
+        [sys.executable, "-m", "streamlit", "run", "app/ui.py"],
         cwd=project_root,
     )
 

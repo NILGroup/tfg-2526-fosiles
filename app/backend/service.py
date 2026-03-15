@@ -261,13 +261,7 @@ def _normalize_points(points: List[Tuple[float, float]], w: int, h: int) -> List
 class BackendServices:
     def __init__(self, model_path: str) -> None:
         """Inicialización de las clases de detección y segmentación con el modelo compartido."""
-        # Permite forzar dispositivo: cpu, mps o cuda
-        forced_device = os.getenv("TFG_SAM_DEVICE")
-        if not forced_device:
-            # Valor por defecto estable: evita bloqueos observados en MPS
-            # durante cargas/inferencias largas en algunos entornos.
-            forced_device = "cpu"
-        self.detector = DetectorRegla(model_path, device=forced_device or None)
+        self.detector = DetectorRegla(model_path)
         self.analizador = AnalizadorRegla()
         self.segmentador = TrilobiteSegmenter(shared_model=self.detector.get_model())
         self.pipeline_cfg = PipelineConfig()

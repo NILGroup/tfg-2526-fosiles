@@ -22,9 +22,10 @@ FLUJO DE TRABAJO:
 
 import numpy as np
 import cv2
+import matplotlib.pyplot as plt
+import matplotlib.patches as patches
 import torch
-from segment_anything.build_sam import sam_model_registry
-from segment_anything.predictor import SamPredictor
+from segment_anything import sam_model_registry, SamPredictor
 import os
 
 from typing import Tuple, List, Optional, Union, Any
@@ -52,15 +53,7 @@ class DetectorRegla:
         :param model_type: Modelo a utilizar (por defecto 'vit_h').
         :param device: Indica si se va a ejecutar en cpu o gpu.
         """
-        if device:
-            self.device = device
-        elif torch.cuda.is_available():
-            self.device = "cuda"
-        elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
-            # Apple Silicon: priorizar MPS frente a CPU cuando esté disponible.
-            self.device = "mps"
-        else:
-            self.device = "cpu"
+        self.device = device if device else ("cuda" if torch.cuda.is_available() else "cpu")
         self.checkpoint_path = checkpoint_path
         self.model_type = model_type
 
@@ -152,9 +145,6 @@ class DetectorRegla:
         """
         Método auxiliar para debug: Muestra dónde se están buscando las reglas.
         """
-        import matplotlib.pyplot as plt
-        import matplotlib.patches as patches
-
         image = self._cargar_imagen(image)
         h, w = image.shape[:2]
         boxes = self._definir_cajas(w, h, margin_pixel)
@@ -185,23 +175,8 @@ class DetectorRegla:
         if not os.path.exists(self.checkpoint_path):
             raise FileNotFoundError(f"No se encontró el checkpoint en {self.checkpoint_path}. "
                                     "Descárgalo con: wget https://dl.fbaipublicfiles.com/segment_anything/sam_vit_h_4b8939.pth")
-
-        # Carga optimizada del checkpoint:
-        # - map_location=cpu para evitar copias tempranas al dispositivo final.
-        # - mmap=True + weights_only=True reduce tiempo de lectura y memoria pico.
-        self.model = sam_model_registry[self.model_type](checkpoint=None)
-        try:
-            state_dict = torch.load(
-                self.checkpoint_path,
-                map_location="cpu",
-                weights_only=True,
-                mmap=True,
-            )
-        except TypeError:
-            # Compatibilidad defensiva si cambia la firma de torch.load.
-            state_dict = torch.load(self.checkpoint_path, map_location="cpu")
-
-        self.model.load_state_dict(state_dict)
+        
+        self.model = sam_model_registry[self.model_type](checkpoint=self.checkpoint_path)
         self.model.to(device=self.device)
         print(f"Modelo SAM ({self.model_type}) cargado en {self.device}.")
 
