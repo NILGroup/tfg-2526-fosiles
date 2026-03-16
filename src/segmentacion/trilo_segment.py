@@ -411,13 +411,14 @@ class TrilobiteSegmenter:
 
         return image, mask, point, score
 
-    def segmentar_por_prompts(self, image_input, positivos=None, negativos=None, multimask_output=False):
+    def segmentar_por_prompts(self, image_input, positivos=None, negativos=None, mask_input=None, multimask_output=False):
         """
         Segmenta con múltiples prompts por punto (positivos y negativos).
 
         :param image_input: Ruta de la imagen o imagen en formato array.
         :param positivos: Lista opcional de puntos positivos [(x, y), ...].
         :param negativos: Lista opcional de puntos negativos [(x, y), ...].
+        :param mask_input: Máscara previa para refinar (binaria HxW o logits 1x256x256).
         :param multimask_output: Si True, SAM devuelve 3 máscaras y se elige la de mayor score.
         :returns image: Imagen RGB.
         :returns best_mask: Máscara seleccionada.
@@ -426,8 +427,8 @@ class TrilobiteSegmenter:
         positivos = positivos or []
         negativos = negativos or []
 
-        if not positivos and not negativos:
-            raise ValueError("Debes proporcionar al menos un prompt positivo o negativo")
+        if not positivos and not negativos and mask_input is None:
+            raise ValueError("Debes proporcionar al menos un prompt positivo/negativo o una máscara previa")
 
         # Cargar imagen
         image = self._cargar_imagen(image_input)
@@ -454,13 +455,16 @@ class TrilobiteSegmenter:
             point_coords_list.append([float(p[0]), float(p[1])])
             point_labels_list.append(0)
 
-        point_coords = np.asarray(point_coords_list, dtype=np.float32)
-        point_labels = np.asarray(point_labels_list, dtype=np.int32)
+        point_coords = np.asarray(point_coords_list, dtype=np.float32) if point_coords_list else None
+        point_labels = np.asarray(point_labels_list, dtype=np.int32) if point_labels_list else None
+
+        sam_mask_input = self._normalizar_mask_input(mask_input) if mask_input is not None else None
 
         # Genera máscara/s acorde a los prompts
         masks, scores, logits = predictor.predict(
             point_coords=point_coords,
             point_labels=point_labels,
+            mask_input=sam_mask_input,
             multimask_output=multimask_output,
         )
 
@@ -509,7 +513,8 @@ class TrilobiteSegmenter:
             self.predictor = SamPredictor(self.model)
         return self.predictor
 
-    def _cargar_imagen(self, imagen_input: Union[str, np.ndarray]) -> np.ndarray:
+    @staticmethod
+    def _cargar_imagen(imagen_input: Union[str, np.ndarray]) -> np.ndarray:
         """
         Carga y normaliza la imagen a RGB.
         """
@@ -549,6 +554,25 @@ class TrilobiteSegmenter:
             if hull_area > 0:
                 solidity = area / hull_area
         return solidity
+    
+    @staticmethod
+    def _normalizar_mask_input(mask_input: np.ndarray) -> np.ndarray:
+        """Normaliza la máscara previa al formato que espera SAM (1x256x256, float32)."""
+        arr = np.asarray(mask_input)
+
+        # Si ya viene con forma de logits de SAM, solo asegurar tipo.
+        if arr.ndim == 3 and arr.shape[0] == 1 and arr.shape[1] == 256 and arr.shape[2] == 256:
+            return arr.astype(np.float32)
+
+        if arr.ndim == 3:
+            # Si es RGB/BGR, usar un canal para binarizar.
+            arr = arr[..., 0]
+
+        # Convertir máscara binaria HxW a logits low-res para SAM.
+        arr_bin = (arr > 0).astype(np.float32)
+        arr_256 = cv2.resize(arr_bin, (256, 256), interpolation=cv2.INTER_NEAREST)
+        logits = (arr_256 * 20.0) - 10.0
+        return logits[None, :, :].astype(np.float32)
     
     # --- Visualización ---
 

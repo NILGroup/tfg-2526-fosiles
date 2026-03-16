@@ -26,6 +26,15 @@ def encode_png_base64(img: np.ndarray) -> str:
     _, buffer = cv2.imencode(".png", img)
     return base64.b64encode(buffer).decode("utf-8")
 
+def decode_png_base64_mask(mask_b64: str) -> np.ndarray:
+    """Decodifica una máscara PNG en base64 y la convierte a binaria (0/255)."""
+    raw = base64.b64decode(mask_b64)
+    nparr = np.frombuffer(raw, np.uint8)
+    mask = cv2.imdecode(nparr, cv2.IMREAD_GRAYSCALE)
+    if mask is None:
+        raise ValueError("No se pudo decodificar la máscara base")
+    return ((mask > 0).astype(np.uint8)) * 255
+
 def overlay_mask(
     img: np.ndarray,
     mask: np.ndarray,

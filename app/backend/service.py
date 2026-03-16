@@ -108,6 +108,7 @@ class BackendServices:
         img: np.ndarray,
         positivos: List[Tuple[float, float]],
         negativos: List[Tuple[float, float]],
+        mask_base: Optional[np.ndarray] = None,
     ) -> Tuple[Optional[np.ndarray], Optional[str]]:
         """Segmenta usando múltiples prompts positivos y negativos."""
         
@@ -116,6 +117,7 @@ class BackendServices:
                 img,
                 positivos=positivos,
                 negativos=negativos,
+                mask_input=mask_base,
                 multimask_output=True,
             )
             res_img = overlay_mask(img, mask, alpha=0.4)

@@ -9,7 +9,13 @@ from typing import Union, Optional
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 # Importar funciones para procesar imágenes y máscaras
-from .utils import decode_image, encode_jpg_base64, encode_png_base64, parse_points
+from .utils import (
+    decode_image,
+    encode_jpg_base64,
+    encode_png_base64,
+    parse_points,
+    decode_png_base64_mask,
+)
 
 # Esquemas de respuesta de la API
 from .schemas import (
@@ -131,6 +137,7 @@ def create_app() -> FastAPI:
         point_label: int = Form(1),
         prompts_positivos: str = Form("[]"),
         prompts_negativos: str = Form("[]"),
+        mascara_base: Optional[str] = Form(None),
     ):
         """Endpoint para segmentar con uno o varios prompts."""
 
@@ -146,8 +153,11 @@ def create_app() -> FastAPI:
 
             positivos = parse_points(prompts_positivos)
             negativos = parse_points(prompts_negativos)
+            mask_base_np = None
+            if mascara_base:
+                mask_base_np = decode_png_base64_mask(mascara_base)
 
-            if not positivos and not negativos:
+            if not positivos and not negativos and mask_base_np is None:
                 if x is None or y is None:
                     raise HTTPException(
                         status_code=400,
@@ -155,7 +165,12 @@ def create_app() -> FastAPI:
                     )
                 res_img, error = services.segmentar_con_punto(img, x, y, point_label)
             else:
-                res_img, error = services.segmentar_con_prompts(img, positivos, negativos)
+                res_img, error = services.segmentar_con_prompts(
+                    img,
+                    positivos,
+                    negativos,
+                    mask_base=mask_base_np,
+                )
 
             if error or res_img is None:
                 return RespuestaError(error=error or "Error desconocido")

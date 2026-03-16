@@ -85,6 +85,7 @@ def segmentar_con_prompts(
     img_bytes: bytes,
     prompts_positivos: List[Tuple[float, float]],
     prompts_negativos: List[Tuple[float, float]],
+    mask_base_bytes: Optional[bytes] = None,
 ) -> Dict[str, Optional[object]]:
     files = {"file": (image_file.name, img_bytes, image_file.type)}
     data_payload = {
@@ -95,6 +96,9 @@ def segmentar_con_prompts(
             [{"x": float(p[0]), "y": float(p[1])} for p in prompts_negativos]
         ),
     }
+    if mask_base_bytes:
+        data_payload["mascara_base"] = base64.b64encode(mask_base_bytes).decode("utf-8")
+
     response = requests.post(f"{API_BASE_URL}/segmentar-punto/", files=files, data=data_payload)
 
     if response.status_code != 200:

@@ -119,7 +119,7 @@ if image_file:
                     result_trilo = segmentar_trilobite(
                         image_file,
                         st.session_state["img_orig_bytes"],
-                        px_mm=st.session_state["ratio"]
+                        st.session_state["ratio"],
                     )
 
                 if result_trilo.get("error"):

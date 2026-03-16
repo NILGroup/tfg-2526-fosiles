@@ -264,6 +264,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                             img_bytes=st.session_state["img_orig_bytes"],
                             prompts_positivos=positivos,
                             prompts_negativos=negativos,
+                            mask_base_bytes=st.session_state.get("mask_trilobite_bytes"),
                         )
                     if result.get("error"):
                         st.error(result["error"])
