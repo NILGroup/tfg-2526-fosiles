@@ -31,17 +31,24 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
         """
     )
 
-    # Renderizado del visor y captura de clics
     with contenedor_imagen:
+        # Obtener coordenadas del clic
         value = streamlit_image_coordinates(
             img_final_visor,
             key=f"canvas_{st.session_state['widget_key']}",
-            width=ancho_visor,
+            use_column_width="always", # la imagen se adapta al ancho del contenedor
         )
 
     # Capturar lógica de clic
     if value:
-        point = (value["x"], value["y"])
+        # Normalizar las coordenadas al sistema del visor interno
+        rendered_w = int(value.get("width", img_final_visor.width) or img_final_visor.width)
+        rendered_h = int(value.get("height", img_final_visor.height) or img_final_visor.height)
+
+        scale_x = img_final_visor.width / rendered_w if rendered_w else 1.0
+        scale_y = img_final_visor.height / rendered_h if rendered_h else 1.0
+        point = (value["x"] * scale_x, value["y"] * scale_y)
+
         # Evitar duplicados por refresco
         if not st.session_state["clicks_temp"] or st.session_state["clicks_temp"][-1] != point:
             st.session_state["clicks_temp"].append(point)
@@ -172,7 +179,6 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
         base_img = st.session_state["mascaras_generadas"][seleccion_indice]["img"].convert("RGB")
     else:
         # Si no hay ninguna seleccionada (o la lista está vacía), usar la imagen original
-        image_file.seek(0)
         base_img = Image.open(image_file).convert("RGB")
         
     w_original, h_original = base_img.size
@@ -195,17 +201,25 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
         """
     )
 
-    # Renderizado del visor y captura de clics
     with contenedor_imagen:
+        # Obtener coordenadas del clic
         value = streamlit_image_coordinates(
             img_visor,
             key=f"mask_canvas_{st.session_state['mask_widget_key']}",
-            width=ancho_visor,
+            use_column_width="always",
         )
 
     # Capturar lógica de clic
     if value:
-        point_visor = (value["x"], value["y"])
+        # Normalizar las coordenadas al sistema del visor interno
+        rendered_w = int(value.get("width", img_visor.width) or img_visor.width)
+        rendered_h = int(value.get("height", img_visor.height) or img_visor.height)
+
+        scale_x = img_visor.width / rendered_w if rendered_w else 1.0
+        scale_y = img_visor.height / rendered_h if rendered_h else 1.0
+        point_visor = (value["x"] * scale_x, value["y"] * scale_y)
+
+        # Actualiar el último click
         if st.session_state["ultimo_click_mascara"] != point_visor:
             st.session_state["ultimo_click_mascara"] = point_visor
             
@@ -238,7 +252,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 if not positivos and not negativos:
                     st.warning("Añade al menos un prompt positivo o negativo.")
                 else:
-                    with st.spinner("Generando máscara a partir de prompts..."):
+                    with st.spinner("Generando máscara..."):
                         # Llamada al backend para generar la máscara
                         result = segmentar_con_prompts(
                             image_file=image_file,
@@ -336,16 +350,14 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     nueva_etiqueta = st.text_input(
                         label="Editar etiqueta",
                         label_visibility="collapsed",
-                        value=selected_mask.get("label", ""),
+                        placeholder="Editar etiqueta",
+                        value = selected_mask["label"],
                         key=f"mask_label_input_{selected_mask.get('id')}",
                     )
-                # Botón para guardar la nueva etiqueta
-                with col_e:
-                    if st.button("Guardar etiqueta", key="btn_guardar_etiqueta"):
-                        selected_mask["label"] = nueva_etiqueta.strip() or selected_mask.get("label", "")
+                    # Si la etiqueta ha cambiado, actualizarla
+                    if nueva_etiqueta != selected_mask["label"]:
+                        selected_mask["label"] = nueva_etiqueta.strip()
                         st.rerun()
-            else:
-                st.caption("Selecciona una fila para editar su etiqueta.")
 
             # Botón para borrar todas las máscaras generadas
             with col_f:
