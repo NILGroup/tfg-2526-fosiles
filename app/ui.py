@@ -115,7 +115,7 @@ if image_file:
 
                 # --- PASO 2: Segmentar el trilobite ---
                 with contenedor_info.spinner("Segmentando trilobite y calculando medidas..."):
-                    # Llamada al backend pasándole el ratio de la regla
+                    # Llamada al backend para segmentar el trilobite y calcular ancho y alto automáticamente
                     result_trilo = segmentar_trilobite(
                         image_file,
                         st.session_state["img_orig_bytes"],
@@ -132,8 +132,7 @@ if image_file:
                     st.session_state["mask_trilobite_bytes"] = result_trilo["mask_bytes"]
                     st.session_state["step"] = 2
 
-                    # --- INYECCIÓN DE MEDIDAS AUTOMÁTICAS ---
-                    # Calculamos los puntos medios para dibujar las cruces centradas
+                    # Dibujar las líneas de medición automática sobre el trilobite segmentado
                     x_mid = (bbox["x_min"] + bbox["x_max"]) / 2
                     y_mid = (bbox["y_min"] + bbox["y_max"]) / 2
 
@@ -141,17 +140,16 @@ if image_file:
                         {
                             "p1": (x_mid, bbox["y_min"]),
                             "p2": (x_mid, bbox["y_max"]),
-                            "label": "Alto automático",
+                            "label": "Alto",
                             "dist_mm": bbox["alto_mm"]
                         },
                         {
                             "p1": (bbox["x_min"], y_mid),
                             "p2": (bbox["x_max"], y_mid),
-                            "label": "Ancho automático",
+                            "label": "Ancho",
                             "dist_mm": bbox["ancho_mm"]
                         }
                     ]
-                    # ----------------------------------------
 
                     # Agregar la máscara del trilobite completo a la lista
                     st.session_state["mascaras_generadas"] = [

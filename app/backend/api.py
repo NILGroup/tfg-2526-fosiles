@@ -26,7 +26,7 @@ project_root = Path(__file__).resolve().parents[2]
 if str(project_root) not in sys.path:
     sys.path.append(str(project_root))
 
-MODEL_PATH = str(project_root / "models" / "sam_vit_b_01ec64.pth")
+MODEL_PATH = str(project_root / "models" / "sam_vit_h_4b8939.pth")
 
 if not os.path.exists(MODEL_PATH):
     raise RuntimeError(f"No se encontró el modelo en {MODEL_PATH}")
@@ -90,18 +90,19 @@ def create_app() -> FastAPI:
     )
     async def segmentar_trilobite(
         file: UploadFile = File(...),
-        px_mm: float = Form(...)  # <--- NUEVO PARÁMETRO REQUERIDO
+        px_mm: float = Form(...)
     ):
         """Endpoint para segmentar un trilobite en una imagen dada."""
 
+        # Validación del tipo de archivo
         if file.content_type not in ["image/jpeg", "image/png"]:
             raise HTTPException(status_code=400, detail="Imagen inválida")
 
         try:
-            contents = await file.read()
-            img = decode_image(contents)
+            contents = await file.read() # Leer el contenido del archivo subido
+            img = decode_image(contents) # Decodificar la imagen a un array de NumPy
 
-            # Le pasamos el px_mm a los servicios
+            # Procesar la imagen usando los servicios de backend
             bbox, res_img, mask, error = services.segmentar_trilobite(img, px_mm)
             if error:
                 return RespuestaError(error=error)

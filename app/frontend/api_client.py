@@ -34,10 +34,7 @@ def procesar_regla(image_file) -> Dict[str, Optional[object]]:
 
 def segmentar_trilobite(image_file, img_bytes: bytes, px_mm: float) -> Dict[str, Optional[object]]:
     files = {"file": (image_file.name, img_bytes, image_file.type)}
-    # Enviamos el ratio calculado en el paso anterior
-    data_payload = {"px_mm": str(px_mm)} 
-    
-    response = requests.post(f"{API_BASE_URL}/segmentar-trilobite/", files=files, data=data_payload)
+    response = requests.post(f"{API_BASE_URL}/segmentar-trilobite/", files=files, data={"px_mm": str(px_mm)} )
 
     if response.status_code != 200:
         return {"error": f"HTTP {response.status_code}"}

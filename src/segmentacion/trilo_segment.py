@@ -47,14 +47,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 import os
 
-from typing import Tuple, List, Optional, Union, Any
+from typing import Union
 
 class TrilobiteSegmenter:
     """
     Clase para la segmentación de fósiles de trilobites utilizando Segment Anything Model (SAM).
     """
 
-    def __init__(self, checkpoint_path="models/sam_vit_b_01ec64.pth", model_type="vit_b", device=None, shared_model=None):
+    def __init__(self, checkpoint_path="models/sam_vit_h_4b8939.pth", model_type="vit_h", device=None, shared_model=None):
         """
         Inicializa el segmentador.
 

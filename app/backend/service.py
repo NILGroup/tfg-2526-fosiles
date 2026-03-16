@@ -47,7 +47,6 @@ class BackendServices:
         res_img = overlay_mask(img, mask, alpha=0.3)
         return px_mm, res_img, escala_ref, None, None
 
-    # Modifica la firma de la función y su contenido
     def segmentar_trilobite(
         self, img: np.ndarray, px_mm: float
     ) -> Tuple[
@@ -56,7 +55,7 @@ class BackendServices:
         Optional[np.ndarray],
         Optional[str],
     ]:
-        """Segmenta un trilobite en una imagen dada y calcula sus medidas."""
+        """Segmenta un trilobite en una imagen dada y calcula su ancho y alto automáticamente."""
 
         # Segmentación del trilobite
         _, masks_pred, input_box, scores = self.segmentador.segmentar_por_caja(img)
