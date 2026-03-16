@@ -1,32 +1,33 @@
+"""Gestión del estado de sesión de Streamlit: define valores por defecto e
+inicialización/reinicio de variables compartidas entre modos de la interfaz."""
+
 from copy import deepcopy
 import streamlit as st
 
 
 _DEFAULT_STATE = {
     "step": 0,
-    "ratio": None,
-    "img_final": None,
-    "mediciones": [],
-    "clicks_temp": [],
-    "widget_key": 0,
-    "img_regla_bytes": None,
-    "bbox": None,
-    "escala_ref": None,
     "modo_interactivo": "Medición",
-    # "mascaras_candidatas": [],
-    # "mascara_seleccionada_id": None,
-    # "tipo_prompt_mascara": "Positivo",
-    # "prompts_positivos": [],
-    # "prompts_negativos": [],
-    "ultimo_click_mascara": None,
-    # "ultimo_click_mascara_real": None,
-    "mask_widget_key": 0,
-    # "auto_mascaras_intentadas": False,
-    # "modo_click_mascara": "Mixto (recomendado)",
-    # "historial_estado_partes": [],
     "img_orig_bytes": None, # Imagen original en bytes
-    "mascaras_generadas": [], # Máscaras generadas por punto, con su info (id, x, y, img, img_bytes)
+    "ancho_visor_dinamico": None, # Ancho de visor calculado dinámicamente
+    # --- Modo medición ---
+    "ratio": None, # Ratio px/mm calculado
+    "img_medicion": None, # Imagen que se muestra en el modo medición
+    "img_regla_bytes": None, # Imagen de la regla detectada en bytes
+    "bbox": None, # Bounding box del trilobite segmentado
+    "mediciones": [], # Lista de mediciones realizadas
+    "clicks_temp": [], # Clicks temporales para la medición en curso
+    "widget_key": 0, # Clave para forzar actualización de componentes
+    "escala_ref": None, # Escala de referencia para visualización
+    # --- Modo máscaras ---
+    "fuerza_mostrar_indice": None,
     "mask_table_selection": None, # Estado de la selección en la tabla de máscaras
+    "mascaras_generadas": [], # Máscaras generadas
+    "mask_prompt_tipo": "Positivo", # Tipo de prompt (positivo o negativo)
+    "mask_prompts_positivos": [],
+    "mask_prompts_negativos": [],
+    "mask_widget_key": 0, # Clave para forzar actualización de componentes
+    "ultimo_click_mascara": None, # Último click/prompt hecho por el usuario
 }
 
 

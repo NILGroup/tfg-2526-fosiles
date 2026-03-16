@@ -384,51 +384,96 @@ class TrilobiteSegmenter:
 
         return image, masks, box, scores
     
-    def segmentar_por_punto(self, image_input, point=None):
+    def segmentar_por_punto(self, image_input, point=None, point_label=1):
         """
         Usa un point prompt (un punto x,y) como input de SAM. Se devuelve 1 máscara.
 
         :param image_input: Ruta de la imagen o imagen en formato array.
         :param point: Opcional. Tupla o lista con las coordenadas (x,y) del input point.
+        :param point_label: Etiqueta del prompt de SAM (1=positivo/foreground, 0=negativo/background).
         :returns image: Imagen.
         :returns masks: NumPy Array de las máscaras generadas con shape (1, H, W).
         :returns point: Punto usado como prompt.
         :returns scores: Score asociado a cada máscara generada.
         """
+        if point is None:
+            image_tmp = self._cargar_imagen(image_input)
+            h_orig, w_orig, _ = image_tmp.shape
+            cx, cy = w_orig // 2, h_orig // 2
+            point = (cx, cy)
+
+        image, mask, score = self.segmentar_por_prompts(
+            image_input,
+            positivos=[point] if int(point_label) == 1 else [],
+            negativos=[point] if int(point_label) == 0 else [],
+            multimask_output=False,
+        )
+
+        return image, mask, point, score
+
+    def segmentar_por_prompts(self, image_input, positivos=None, negativos=None, multimask_output=False):
+        """
+        Segmenta con múltiples prompts por punto (positivos y negativos).
+
+        :param image_input: Ruta de la imagen o imagen en formato array.
+        :param positivos: Lista opcional de puntos positivos [(x, y), ...].
+        :param negativos: Lista opcional de puntos negativos [(x, y), ...].
+        :param multimask_output: Si True, SAM devuelve 3 máscaras y se elige la de mayor score.
+        :returns image: Imagen RGB.
+        :returns best_mask: Máscara seleccionada.
+        :returns best_score: Score de la máscara seleccionada.
+        """
+        positivos = positivos or []
+        negativos = negativos or []
+
+        if not positivos and not negativos:
+            raise ValueError("Debes proporcionar al menos un prompt positivo o negativo")
+
         # Cargar imagen
         image = self._cargar_imagen(image_input)
-        h_orig, w_orig, _ = image.shape
 
         # Cargar SamPredictor
         predictor = self._get_predictor()
 
-        # Solo se recalculan los emdeddings si se ha cambiado la imagen o es la primera vez que se llama al predictor
+        # Solo se recalculan embeddings si cambió la imagen
         current_mean = image.mean()
         if self._last_image_shape != image.shape or self._last_image_mean != current_mean:
-            # Es una imagen nueva
             predictor.set_image(image)
             self._last_image_shape = image.shape
             self._last_image_mean = current_mean
-            
-        if point is None:
-            # Si no hay punto, se define el centro de la imagen por defecto
-            cx, cy = w_orig // 2, h_orig // 2
-            point = (cx, cy)
-            
-        # SAM espera que las coordenadas sean float32 y tengan la forma (N, 2)
-        point_coords = np.array([point], dtype=np.float32)
-        
-        # Etiqueta 1 significa "foreground" (punto positivo de inclusión)
-        point_labels = np.array([1], dtype=np.int32)
-        
-        # Genera máscaras acordes al input dado
-        mask, score, logits = predictor.predict(
-            point_coords=point_coords, 
+
+        # Preparar los prompts para SAM
+        point_coords_list = []
+        point_labels_list = []
+
+        for p in positivos:
+            point_coords_list.append([float(p[0]), float(p[1])])
+            point_labels_list.append(1)
+
+        for p in negativos:
+            point_coords_list.append([float(p[0]), float(p[1])])
+            point_labels_list.append(0)
+
+        point_coords = np.asarray(point_coords_list, dtype=np.float32)
+        point_labels = np.asarray(point_labels_list, dtype=np.int32)
+
+        # Genera máscara/s acorde a los prompts
+        masks, scores, logits = predictor.predict(
+            point_coords=point_coords,
             point_labels=point_labels,
-            multimask_output=False # Se devuelve 1 máscara
+            multimask_output=multimask_output,
         )
 
-        return image, mask[0], point, score
+        # Con multimask_output=True SAM devuelve 3 candidatas: elegir la de mayor score
+        if masks.ndim == 3:
+            best_idx = int(np.argmax(scores))
+            best_mask = masks[best_idx]
+            best_score = float(scores[best_idx])
+        else:
+            best_mask = masks
+            best_score = float(scores[0]) if np.ndim(scores) > 0 else float(scores)
+
+        return image, best_mask, best_score
 
     # ---------------------------------------------------------
     # MÉTODOS INTERNOS (Privados)

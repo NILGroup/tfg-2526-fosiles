@@ -1,12 +1,14 @@
-import base64
-from io import BytesIO
-from typing import Any, Dict, List, Optional, Tuple
+"""Funciones de renderizado para el visor: dibuja mediciones, prompts y escalas
+sobre imágenes para su visualización interactiva en Streamlit."""
 
-import numpy as np
+from typing import Any, Dict, List, Optional, Tuple
 from PIL import Image, ImageDraw, ImageFont
 
 MARGIN_ESCALA_REF = 24
 
+# ----------------------------
+# ---- FUNCIONES PRIVADAS ----
+# ----------------------------
 
 def _draw_measurements(
     img_visor: Image.Image,
@@ -210,52 +212,23 @@ def _draw_scale_from_marks(
 
     return True
 
-def _decode_mask_base64(mask_base64: Optional[str]) -> Optional[np.ndarray]:
-    if not mask_base64:
-        return None
-    try:
-        raw = base64.b64decode(mask_base64)
-        mask = Image.open(BytesIO(raw)).convert("L")
-        return np.array(mask) > 127
-    except Exception:
-        return None
+# ----------------------------
+# ---- FUNCIONES PÚBLICAS ----
+# ----------------------------
 
-
-def _draw_mask_overlay(
-    img_rgba: Image.Image,
-    mask_base64: Optional[str],
-    color: Tuple[int, int, int, int] = (255, 180, 0, 110),
-) -> Image.Image:
-    mask_array = _decode_mask_base64(mask_base64)
-    if mask_array is None:
-        return img_rgba
-
-    if mask_array.shape != (img_rgba.height, img_rgba.width):
-        mask_img = Image.fromarray((mask_array.astype(np.uint8)) * 255).resize(
-            (img_rgba.width, img_rgba.height), resample=Image.Resampling.NEAREST
-        )
-        mask_array = np.array(mask_img) > 127
-
-    overlay = np.zeros((img_rgba.height, img_rgba.width, 4), dtype=np.uint8)
-    overlay[mask_array] = color
-    return Image.alpha_composite(img_rgba, Image.fromarray(overlay, mode="RGBA"))
-
-
-def _draw_prompt_points(
-    img_rgb: Image.Image,
-    positivos: List[Tuple[float, float]],
-    negativos: List[Tuple[float, float]],
+def draw_prompt_points(
+    st,
+    img_visor: Image.Image,
     ratio_escala: float,
 ) -> None:
-    draw = ImageDraw.Draw(img_rgb)
-
-    for x_real, y_real in positivos:
+    """Dibuja los puntos de los prompts positivos y negativos acumulados en el estado sobre la imagen del visor."""
+    draw = ImageDraw.Draw(img_visor)
+    for x_real, y_real in st.session_state.get("mask_prompts_positivos", []):
         x = x_real * ratio_escala
         y = y_real * ratio_escala
         r = 6
         draw.ellipse([x - r, y - r, x + r, y + r], fill="#00C853", outline="white", width=2)
-
-    for x_real, y_real in negativos:
+    for x_real, y_real in st.session_state.get("mask_prompts_negativos", []):
         x = x_real * ratio_escala
         y = y_real * ratio_escala
         r = 6
@@ -263,29 +236,6 @@ def _draw_prompt_points(
         draw.line([(x - 4, y - 4), (x + 4, y + 4)], fill="white", width=2)
         draw.line([(x - 4, y + 4), (x + 4, y - 4)], fill="white", width=2)
 
-
-def _draw_last_click_marker(
-    img_rgb: Image.Image,
-    ultimo_click_real: Optional[Tuple[float, float]],
-    ratio_escala: float,
-) -> None:
-    """Dibuja un marcador visible del último clic en modo máscaras."""
-    if not ultimo_click_real:
-        return
-
-    x = ultimo_click_real[0] * ratio_escala
-    y = ultimo_click_real[1] * ratio_escala
-    draw = ImageDraw.Draw(img_rgb)
-
-    r_outer = 9
-    r_inner = 4
-    draw.ellipse(
-        [x - r_outer, y - r_outer, x + r_outer, y + r_outer],
-        outline="#FFD600",
-        width=3,
-    )
-    draw.ellipse([x - r_inner, y - r_inner, x + r_inner, y + r_inner], fill="#FFD600")
-    draw.ellipse([x - 2, y - 2, x + 2, y + 2], fill="white")
 def build_viewer_image(
     original: Image.Image,
     mediciones: List[dict],
@@ -313,80 +263,4 @@ def build_viewer_image(
     if not _draw_scale_from_marks(img_visor, escala_ref, ratio_escala):
         _draw_scale_generic(img_visor, ratio_px_mm, ratio_escala)
 
-    return img_visor, ratio_escala, alto_visor
-
-
-def build_mask_viewer_image(
-    original: Image.Image,
-    mask_base64: Optional[str],
-    prompts_positivos: List[Tuple[float, float]],
-    prompts_negativos: List[Tuple[float, float]],
-    ultimo_click_real: Optional[Tuple[float, float]],
-    ancho_visor: int,
-) -> Tuple[Image.Image, float, int]:
-    """Construye la imagen del visor para el modo máscaras."""
-    w_original, h_original = original.size
-    ratio_escala = ancho_visor / w_original
-    alto_visor = int(h_original * ratio_escala)
-
-    img_visor = original.resize((ancho_visor, alto_visor)).convert("RGBA")
-    img_visor = _draw_mask_overlay(img_visor, mask_base64).convert("RGB")
-    _draw_prompt_points(img_visor, prompts_positivos, prompts_negativos, ratio_escala)
-    _draw_last_click_marker(img_visor, ultimo_click_real, ratio_escala)
-
-    return img_visor, ratio_escala, alto_visor
-
-
-def build_mask_candidates_viewer_image(
-    original: Image.Image,
-    mascaras: List[Dict[str, Any]],
-    selected_id: Optional[str],
-    prompts_positivos: Optional[List[Tuple[float, float]]],
-    prompts_negativos: Optional[List[Tuple[float, float]]],
-    ultimo_click_real: Optional[Tuple[float, float]],
-    ancho_visor: int,
-) -> Tuple[Image.Image, float, int]:
-    """
-    Construye un visor con TODAS las máscaras candidatas coloreadas para
-    que el usuario pueda seleccionar una haciendo clic (azul/verde/rojo...).
-    """
-    w_original, h_original = original.size
-    ratio_escala = ancho_visor / w_original
-    alto_visor = int(h_original * ratio_escala)
-
-    img_visor = original.resize((ancho_visor, alto_visor)).convert("RGBA")
-    overlay = np.zeros((alto_visor, ancho_visor, 4), dtype=np.uint8)
-    palette = [
-        (33, 150, 243),   # azul
-        (76, 175, 80),    # verde
-        (244, 67, 54),    # rojo
-        (156, 39, 176),   # violeta
-        (255, 152, 0),    # naranja
-        (0, 188, 212),    # cian
-        (139, 195, 74),   # lima
-        (121, 85, 72),    # marrón
-    ]
-
-    for idx, mask in enumerate(mascaras):
-        mask_array = _decode_mask_base64(mask.get("mascara"))
-        if mask_array is None:
-            continue
-        if mask_array.shape != (alto_visor, ancho_visor):
-            mask_img = Image.fromarray((mask_array.astype(np.uint8)) * 255).resize(
-                (ancho_visor, alto_visor), resample=Image.Resampling.NEAREST
-            )
-            mask_array = np.array(mask_img) > 127
-
-        r, g, b = palette[idx % len(palette)]
-        alpha = 150 if str(mask.get("id")) == str(selected_id) else 95
-        overlay[mask_array] = (r, g, b, alpha)
-
-    img_visor = Image.alpha_composite(img_visor, Image.fromarray(overlay, mode="RGBA")).convert("RGB")
-    _draw_prompt_points(
-        img_visor,
-        prompts_positivos or [],
-        prompts_negativos or [],
-        ratio_escala,
-    )
-    _draw_last_click_marker(img_visor, ultimo_click_real, ratio_escala)
     return img_visor, ratio_escala, alto_visor
