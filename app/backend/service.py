@@ -9,6 +9,7 @@ import numpy as np
 from src.deteccion_regla.regla import DetectorRegla
 from src.deteccion_regla.puntos import AnalizadorRegla
 from src.segmentacion.trilo_segment import TrilobiteSegmenter
+from src.morfometria.morfometria import Medidor
 from .utils import overlay_mask
 
 
@@ -46,15 +47,16 @@ class BackendServices:
         res_img = overlay_mask(img, mask, alpha=0.3)
         return px_mm, res_img, escala_ref, None, None
 
+    # Modifica la firma de la función y su contenido
     def segmentar_trilobite(
-        self, img: np.ndarray
+        self, img: np.ndarray, px_mm: float
     ) -> Tuple[
         Optional[Dict[str, float]],
         Optional[np.ndarray],
         Optional[np.ndarray],
         Optional[str],
     ]:
-        """Segmenta un trilobite en una imagen dada."""
+        """Segmenta un trilobite en una imagen dada y calcula sus medidas."""
 
         # Segmentación del trilobite
         _, masks_pred, input_box, scores = self.segmentador.segmentar_por_caja(img)
@@ -62,19 +64,27 @@ class BackendServices:
             masks_pred, scores, input_box
         )
 
-        # Cálculo de la bounding box del trilobite segmentado
-        coords = np.column_stack(np.where(best_mask_pred > 0))
-        if coords.size == 0:
+        mask_uint8 = ((best_mask_pred > 0).astype(np.uint8)) * 255
+        
+        if np.max(mask_uint8) == 0:
             return None, None, None, "No se pudo segmentar el trilobite"
 
-        y_min, x_min = coords.min(axis=0)
-        y_max, x_max = coords.max(axis=0)
+        # --- INTEGRACIÓN DE MORFOMETRÍA ---
+        medidor = Medidor()
+        ancho_mm, alto_mm = medidor.calcular_ancho_alto(mask_uint8, px_mm)
+        x, y, w, h = medidor.bbox
+        
         bbox = {
-            "ancho_px": float(x_max - x_min),
-            "alto_px": float(y_max - y_min),
+            "ancho_px": float(w),
+            "alto_px": float(h),
+            "ancho_mm": float(ancho_mm),
+            "alto_mm": float(alto_mm),
+            "x_min": float(x),
+            "y_min": float(y),
+            "x_max": float(x + w),
+            "y_max": float(y + h),
         }
 
-        mask_uint8 = ((best_mask_pred > 0).astype(np.uint8)) * 255
         res_img = overlay_mask(img, best_mask_pred, alpha=0.4)
         return bbox, res_img, mask_uint8, None
 

@@ -114,23 +114,46 @@ if image_file:
                 )
 
                 # --- PASO 2: Segmentar el trilobite ---
-                with contenedor_info.spinner("Segmentando trilobite..."):
-                    # Llamada al backend para segmentar el trilobite
+                with contenedor_info.spinner("Segmentando trilobite y calculando medidas..."):
+                    # Llamada al backend pasándole el ratio de la regla
                     result_trilo = segmentar_trilobite(
                         image_file,
                         st.session_state["img_orig_bytes"],
+                        px_mm=st.session_state["ratio"]
                     )
 
                 if result_trilo.get("error"):
                     st.error(result_trilo["error"])
                 else:
                     # Almacenar resultados de la segmentación en el estado
-                    st.session_state["bbox"] = result_trilo["bbox"]
+                    bbox = result_trilo["bbox"]
+                    st.session_state["bbox"] = bbox
                     st.session_state["img_medicion"] = result_trilo["img"]
                     st.session_state["mask_trilobite_bytes"] = result_trilo["mask_bytes"]
                     st.session_state["step"] = 2
 
-                    # Agregar la máscara del trilobite completo a la lista de máscaras generadas
+                    # --- INYECCIÓN DE MEDIDAS AUTOMÁTICAS ---
+                    # Calculamos los puntos medios para dibujar las cruces centradas
+                    x_mid = (bbox["x_min"] + bbox["x_max"]) / 2
+                    y_mid = (bbox["y_min"] + bbox["y_max"]) / 2
+
+                    st.session_state["mediciones"] = [
+                        {
+                            "p1": (x_mid, bbox["y_min"]),
+                            "p2": (x_mid, bbox["y_max"]),
+                            "label": "Alto automático",
+                            "dist_mm": bbox["alto_mm"]
+                        },
+                        {
+                            "p1": (bbox["x_min"], y_mid),
+                            "p2": (bbox["x_max"], y_mid),
+                            "label": "Ancho automático",
+                            "dist_mm": bbox["ancho_mm"]
+                        }
+                    ]
+                    # ----------------------------------------
+
+                    # Agregar la máscara del trilobite completo a la lista
                     st.session_state["mascaras_generadas"] = [
                         {
                             "id": 1,
