@@ -44,11 +44,13 @@ def segmentar_trilobite(image_file, img_bytes: bytes) -> Dict[str, Optional[obje
         return {"error": data.get("error", "Error en la segmentación")}
 
     img_bytes_final = base64.b64decode(data["imagen_procesada"])
+    mask_bytes = base64.b64decode(data["mascara"])
     img = Image.open(BytesIO(img_bytes_final)).convert("RGB")
 
     return {
         "bbox": data["bbox"],
         "img_bytes": img_bytes_final,
+        "mask_bytes": mask_bytes,
         "img": img,
     }
 

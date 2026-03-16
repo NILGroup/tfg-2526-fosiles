@@ -48,7 +48,12 @@ class BackendServices:
 
     def segmentar_trilobite(
         self, img: np.ndarray
-    ) -> Tuple[Optional[Dict[str, float]], Optional[np.ndarray], Optional[str]]:
+    ) -> Tuple[
+        Optional[Dict[str, float]],
+        Optional[np.ndarray],
+        Optional[np.ndarray],
+        Optional[str],
+    ]:
         """Segmenta un trilobite en una imagen dada."""
 
         # Segmentación del trilobite
@@ -60,7 +65,7 @@ class BackendServices:
         # Cálculo de la bounding box del trilobite segmentado
         coords = np.column_stack(np.where(best_mask_pred > 0))
         if coords.size == 0:
-            return None, None, "No se pudo segmentar el trilobite"
+            return None, None, None, "No se pudo segmentar el trilobite"
 
         y_min, x_min = coords.min(axis=0)
         y_max, x_max = coords.max(axis=0)
@@ -69,8 +74,9 @@ class BackendServices:
             "alto_px": float(y_max - y_min),
         }
 
+        mask_uint8 = ((best_mask_pred > 0).astype(np.uint8)) * 255
         res_img = overlay_mask(img, best_mask_pred, alpha=0.4)
-        return bbox, res_img, None
+        return bbox, res_img, mask_uint8, None
 
     def segmentar_con_punto(
         self, img: np.ndarray, x: float, y: float, point_label: int = 1

@@ -9,7 +9,7 @@ from typing import Union, Optional
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 # Importar funciones para procesar imágenes y máscaras
-from .utils import decode_image, encode_jpg_base64, parse_points
+from .utils import decode_image, encode_jpg_base64, encode_png_base64, parse_points
 
 # Esquemas de respuesta de la API
 from .schemas import (
@@ -100,12 +100,13 @@ def create_app() -> FastAPI:
             img = decode_image(contents) # Decodificar la imagen a un array de NumPy
 
             # Procesar la imagen usando los servicios de backend
-            bbox, res_img, error = services.segmentar_trilobite(img)
+            bbox, res_img, mask, error = services.segmentar_trilobite(img)
             if error:
                 return RespuestaError(error=error)
 
             return RespuestaTrilobite(
                 imagen_procesada=encode_jpg_base64(res_img),
+                mascara=encode_png_base64(mask),
                 bbox=bbox,
             )
         except ValueError as exc:

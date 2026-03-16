@@ -8,6 +8,7 @@ import streamlit as st
 _DEFAULT_STATE = {
     "step": 0,
     "modo_interactivo": "Medición",
+    "uploaded_file_sig": None,
     "img_orig_bytes": None, # Imagen original en bytes
     "ancho_visor_dinamico": None, # Ancho de visor calculado dinámicamente
     # --- Modo medición ---
@@ -15,6 +16,7 @@ _DEFAULT_STATE = {
     "img_medicion": None, # Imagen que se muestra en el modo medición
     "img_regla_bytes": None, # Imagen de la regla detectada en bytes
     "bbox": None, # Bounding box del trilobite segmentado
+    "mask_trilobite_bytes": None, # Máscara binaria del trilobite completo
     "mediciones": [], # Lista de mediciones realizadas
     "clicks_temp": [], # Clicks temporales para la medición en curso
     "widget_key": 0, # Clave para forzar actualización de componentes

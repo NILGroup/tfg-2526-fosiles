@@ -21,6 +21,11 @@ def encode_jpg_base64(img: np.ndarray) -> str:
     _, buffer = cv2.imencode(".jpg", img)
     return base64.b64encode(buffer).decode("utf-8")
 
+def encode_png_base64(img: np.ndarray) -> str:
+    """Codifica una imagen en formato PNG y luego la convierte a una cadena base64 para su transmisión."""
+    _, buffer = cv2.imencode(".png", img)
+    return base64.b64encode(buffer).decode("utf-8")
+
 def overlay_mask(
     img: np.ndarray,
     mask: np.ndarray,

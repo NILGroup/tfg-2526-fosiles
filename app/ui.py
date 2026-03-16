@@ -58,33 +58,114 @@ with col_der:
 
 # --- Lógica de la Aplicación ---
 if image_file:
+    image_bytes = image_file.getvalue()
+    upload_sig = (image_file.name, image_file.type, len(image_bytes))
 
-    with contenedor_controles_modo:
-        st.radio(
-            "Modo interactivo",
-            ["Medición", "Máscaras"],
-            horizontal=True,
-            key="modo_interactivo",
-        )
+    # Si cambia la imagen subida, se reinicia el estado para evitar mezclar resultados.
+    if st.session_state.get("uploaded_file_sig") != upload_sig:
+        reset_state()
+        st.session_state["uploaded_file_sig"] = upload_sig
+        st.session_state["img_orig_bytes"] = image_bytes
 
-    # Mostrar imagen original si no se ha empezado el análisis
     if st.session_state["step"] == 0:
-        
-        # Modo Medición: mostrar la imagen original y el botón de analizar
-        if st.session_state["modo_interactivo"] == "Medición":
-            with contenedor_controles_modo:
-                boton_analizar = st.button("Analizar imagen", disabled=image_file is None)
-            
-            image = Image.open(image_file).convert("RGB")
-            contenedor_imagen.image(image, caption="Imagen Original", width="stretch")
+        with contenedor_controles_modo:
+            boton_analizar = st.button("Analizar imagen", disabled=image_file is None)
 
-        # Modo Máscaras: mostrar la imagen original y el modo de generación de máscaras directamente
+        image = Image.open(image_file).convert("RGB")
+        contenedor_imagen.image(image, caption="Imagen Original", width="stretch")
+
+    if boton_analizar:
+        # Reiniciar variables de estado
+        st.session_state["clicks_temp"] = []
+        st.session_state["mediciones"] = []
+        st.session_state["img_regla_bytes"] = None
+        st.session_state["escala_ref"] = None
+        st.session_state["bbox"] = None
+        st.session_state["mask_trilobite_bytes"] = None
+        st.session_state["mascaras_generadas"] = []
+        st.session_state["mask_prompts_positivos"] = []
+        st.session_state["mask_prompts_negativos"] = []
+        st.session_state["ultimo_click_mascara"] = None
+        if "mask_table_selection" in st.session_state:
+            del st.session_state["mask_table_selection"]
+
+        try:
+            # --- PASO 1: Procesar la regla y calibrar ---
+            with contenedor_info.spinner("Detectando regla y calibrando..."):
+                # Llamada al backend para procesar la regla y obtener el ratio px/mm
+                result_regla = procesar_regla(image_file)
+
+            if result_regla.get("error"):
+                st.error(result_regla["error"])
+            else:
+                # Almacenar resultados de la regla en el estado
+                st.session_state["ratio"] = result_regla["ratio"]
+                st.session_state["escala_ref"] = result_regla.get("escala_ref")
+                st.session_state["img_regla_bytes"] = result_regla["img_bytes"]
+
+                # Mostrar resultado intermedio: máscara de regla sobre imagen original
+                contenedor_imagen.image(
+                    result_regla["img"],
+                    caption="Paso 1: Regla detectada",
+                    width="stretch",
+                )
+                contenedor_info.success(
+                    f"Análisis completado. Ratio: {result_regla['ratio']:.2f} px/mm"
+                )
+
+                # --- PASO 2: Segmentar el trilobite ---
+                with contenedor_info.spinner("Segmentando trilobite..."):
+                    # Llamada al backend para segmentar el trilobite
+                    result_trilo = segmentar_trilobite(
+                        image_file,
+                        st.session_state["img_orig_bytes"],
+                    )
+
+                if result_trilo.get("error"):
+                    st.error(result_trilo["error"])
+                else:
+                    # Almacenar resultados de la segmentación en el estado
+                    st.session_state["bbox"] = result_trilo["bbox"]
+                    st.session_state["img_medicion"] = result_trilo["img"]
+                    st.session_state["mask_trilobite_bytes"] = result_trilo["mask_bytes"]
+                    st.session_state["step"] = 2
+
+                    # Agregar la máscara del trilobite completo a la lista de máscaras generadas
+                    st.session_state["mascaras_generadas"] = [
+                        {
+                            "id": 1,
+                            "label": "Trilobite completo",
+                            "n_pos": 0,
+                            "n_neg": 0,
+                            "img": result_trilo["img"],
+                            "img_bytes": result_trilo["img_bytes"],
+                            "mask_bytes": result_trilo["mask_bytes"],
+                        }
+                    ]
+
+                    st.rerun()
+        except Exception as exc:
+            st.error(f"Error de conexión: {exc}")
+
+# --- PASO 3: Modos interactivos ---
+    if st.session_state["step"] == 2:
+        with contenedor_controles_modo:
+            st.radio(
+                "Modo interactivo",
+                ["Medición", "Máscaras"],
+                horizontal=True,
+                key="modo_interactivo",
+            )
+
+        if st.session_state["modo_interactivo"] == "Medición":
+            render_medicion_mode(
+                st,
+                contenedor_imagen,
+                contenedor_info,
+                contenedor_lista_medidas,
+                ANCHO_VISOR,
+            )
         else:
-            # Sin paso 0 completado, mostramos la imagen normal y el modo
-            st.session_state["img_medicion"] = Image.open(image_file).convert("RGB")
-            # Guardamos los bytes de la imagen original
-            st.session_state["img_orig_bytes"] = image_file.getvalue()
-            # Mostramos el modo máscaras directamente
             render_mask_mode(
                 st,
                 image_file,
@@ -93,84 +174,3 @@ if image_file:
                 contenedor_lista_medidas,
                 ANCHO_VISOR,
             )
-
-    # Si se ha hecho clic en "Analizar imagen", procesar la imagen en modo Medición
-    if boton_analizar and st.session_state["modo_interactivo"] == "Medición":
-
-        # Resetear variables
-        st.session_state["clicks_temp"] = []
-        st.session_state["mediciones"] = []
-        st.session_state["img_regla_bytes"] = None
-        st.session_state["escala_ref"] = None
-
-        # --- PASO 1: REGLA ---
-        with contenedor_info.spinner("Detectando regla y calibrando..."):
-            try:
-                # Llamada al backend para procesar la regla
-                result = procesar_regla(image_file)
-                if result.get("error"):
-                    st.error(result["error"])
-                else:
-                    # Almacenamiento de resultados en el estado para su uso en pasos posteriores
-                    st.session_state["ratio"] = result["ratio"]
-                    st.session_state["escala_ref"] = result.get("escala_ref")
-                    st.session_state["img_regla_bytes"] = result["img_bytes"]
-                    st.session_state["step"] = 1
-
-                    contenedor_info.success(
-                        f"Regla detectada. Ratio: {result['ratio']:.2f} px/mm"
-                    )
-                    contenedor_imagen.image(
-                        result["img"],
-                        caption="Paso 1: Regla Detectada",
-                        width="stretch",
-                    )
-            except Exception as exc:
-                st.error(f"Error de conexión: {exc}")
-
-# Si ya se ha segmentado la regla (PASO 1 completado)
-if st.session_state["step"] >= 1:
-
-    if st.session_state["step"] == 1:
-
-        # --- PASO 2: TRILOBITE ---
-        with contenedor_info.spinner("Segmentando trilobite..."):
-            
-            if not st.session_state["img_regla_bytes"]:
-                st.error("No hay imagen de regla disponible para segmentar.")
-            else:
-                # Llamada al backend para segmentar el trilobite usando la imagen procesada de la regla
-                result = segmentar_trilobite(image_file, st.session_state["img_regla_bytes"])
-                if result.get("error"):
-                    st.error(result["error"])
-                else:
-                    st.session_state["bbox"] = result["bbox"]
-                    st.session_state["img_medicion"] = result["img"]
-                    st.session_state["step"] = 2
-
-                    contenedor_info.success("Trilobite segmentado con éxito.")
-                    contenedor_imagen.image(
-                        st.session_state["img_medicion"],
-                        caption="Paso 2: Trilobite Segmentado",
-                        width="stretch",
-                    )
-
-# --- Modos Interactivos ---
-if st.session_state["step"] == 2 and st.session_state["img_medicion"]:
-    if st.session_state["modo_interactivo"] == "Medición":
-        render_medicion_mode(
-            st,
-            contenedor_imagen,
-            contenedor_info,
-            contenedor_lista_medidas,
-            ANCHO_VISOR,
-        )
-    else:
-        render_mask_mode(
-            st,
-            image_file,
-            contenedor_imagen,
-            contenedor_info,
-            contenedor_lista_medidas,
-            ANCHO_VISOR,
-        )

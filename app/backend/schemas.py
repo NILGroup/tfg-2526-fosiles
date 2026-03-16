@@ -19,6 +19,7 @@ class RespuestaRegla(BaseModel):
 class RespuestaTrilobite(BaseModel):
     success: bool = True
     imagen_procesada: str
+    mascara: str
     bbox: dict
     mensaje: str = "Segmentación exitosa"
 

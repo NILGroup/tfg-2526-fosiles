@@ -4,6 +4,7 @@ de máscaras, incluyendo manejo de clics y sincronización con el estado."""
 from streamlit_image_coordinates import streamlit_image_coordinates
 from PIL import Image
 import math
+from io import BytesIO
 
 from app.frontend.rendering import build_viewer_image, draw_prompt_points
 from app.frontend.api_client import segmentar_con_prompts
@@ -179,7 +180,11 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
         base_img = st.session_state["mascaras_generadas"][seleccion_indice]["img"].convert("RGB")
     else:
         # Si no hay ninguna seleccionada (o la lista está vacía), usar la imagen original
-        base_img = Image.open(image_file).convert("RGB")
+        img_orig_bytes = st.session_state.get("img_orig_bytes")
+        if img_orig_bytes:
+            base_img = Image.open(BytesIO(img_orig_bytes)).convert("RGB")
+        else:
+            base_img = Image.open(image_file).convert("RGB")
         
     w_original, h_original = base_img.size
     ratio_escala = ancho_visor / w_original
