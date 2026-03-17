@@ -1,0 +1,2 @@
+axial_state,pleural_left_state,pleural_right_state,torso_state,cefalon_state,pigidio_state,torso_cand_iou_vs_hat,axial_cut_mode,pleural_other_source,cefalon_source,cefalon_area_refined,cefalon_area_hat,image_path,score_mascara_global
+PRESENTE,PRESENTE,PRESENTE,INCIERTO,INCIERTO,INCIERTO,0.27015620851807887,pleural_guided,mirror,hat_by_area,133055,135776,data/nangaops/q33-874-2.jpg,0.159634446131768

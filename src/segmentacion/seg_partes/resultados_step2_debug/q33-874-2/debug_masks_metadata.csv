@@ -1,0 +1,16 @@
+stage,area_px,mask_path,overlay_path
+axial_raw,120427,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/axial_raw.png,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/axial_raw_overlay.png
+pleural_base,106510,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/pleural_base.png,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/pleural_base_overlay.png
+pleural_mirror,106510,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/pleural_mirror.png,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/pleural_mirror_overlay.png
+pleural_left_final,106510,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/pleural_left_final.png,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/pleural_left_final_overlay.png
+pleural_right_final,106510,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/pleural_right_final.png,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/pleural_right_final_overlay.png
+axial_torso,88565,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/axial_torso.png,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/axial_torso_overlay.png
+torso_candidate,120427,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/torso_candidate.png,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/torso_candidate_overlay.png
+torso_hat,295807,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/torso_hat.png,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/torso_hat_overlay.png
+remainder,157599,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/remainder.png,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/remainder_overlay.png
+cefalon_hat,135904,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/cefalon_hat.png,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/cefalon_hat_overlay.png
+cefalon_candidate,83807,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/cefalon_candidate.png,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/cefalon_candidate_overlay.png
+cefalon_candidate_mirror,78846,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/cefalon_candidate_mirror.png,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/cefalon_candidate_mirror_overlay.png
+cefalon_refined,133061,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/cefalon_refined.png,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/cefalon_refined_overlay.png
+cefalon_final,135750,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/cefalon_final.png,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/cefalon_final_overlay.png
+pigidio_hat,17578,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/pigidio_hat.png,src/segmentacion/seg_partes/resultados_step2_debug/q33-874-2/pigidio_hat_overlay.png
