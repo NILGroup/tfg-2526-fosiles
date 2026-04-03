@@ -25,9 +25,10 @@ _DEFAULT_STATE = {
     "fuerza_mostrar_indice": None,
     "mask_table_selection": None, # Estado de la selección en la tabla de máscaras
     "mascaras_generadas": [], # Máscaras generadas
-    "mask_prompt_tipo": "Positivo", # Tipo de prompt (positivo o negativo)
+    "mask_prompt_tipo": "Positivo", # Tipo de prompt (positivo, negativo o caja)
     "mask_prompts_positivos": [],
     "mask_prompts_negativos": [],
+    "mask_box_clicks": [], # Clicks temporales para definir una caja (máx 2)
     "mask_widget_key": 0, # Clave para forzar actualización de componentes
     "ultimo_click_mascara": None, # Último click/prompt hecho por el usuario
 }

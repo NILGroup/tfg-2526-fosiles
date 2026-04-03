@@ -70,18 +70,23 @@ class BackendServices:
 
         # --- INTEGRACIÓN DE MORFOMETRÍA ---
         medidor = Medidor()
-        ancho_mm, alto_mm = medidor.calcular_ancho_alto(mask_uint8, px_mm)
+        medidor.calcular_ancho_alto(mask_uint8, px_mm)
         x, y, w, h = medidor.bbox
-        
+
+        # Medidas reales: líneas en la zona más ancha/alta de la máscara
+        medidas_reales = medidor.calcular_medidas_mascara(mask_uint8, px_mm)
+
         bbox = {
             "ancho_px": float(w),
             "alto_px": float(h),
-            "ancho_mm": float(ancho_mm),
-            "alto_mm": float(alto_mm),
+            "ancho_mm": float(medidas_reales["ancho_mm"]),
+            "alto_mm": float(medidas_reales["alto_mm"]),
             "x_min": float(x),
             "y_min": float(y),
             "x_max": float(x + w),
             "y_max": float(y + h),
+            "linea_ancho": medidas_reales["linea_ancho"],
+            "linea_alto": medidas_reales["linea_alto"],
         }
 
         res_img = overlay_mask(img, best_mask_pred, alpha=0.4)
@@ -109,18 +114,41 @@ class BackendServices:
         positivos: List[Tuple[float, float]],
         negativos: List[Tuple[float, float]],
         mask_base: Optional[np.ndarray] = None,
-    ) -> Tuple[Optional[np.ndarray], Optional[str]]:
-        """Segmenta usando múltiples prompts positivos y negativos."""
-        
+        box: Optional[List[float]] = None,
+        px_mm: Optional[float] = None,
+    ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[Dict[str, Any]], Optional[str]]:
+        """Segmenta usando múltiples prompts positivos/negativos y/o una caja.
+
+        Devuelve (imagen_overlay, mascara_uint8, medidas, error).
+        """
+
         try:
-            _, mask, _ = self.segmentador.segmentar_por_prompts(
-                img,
-                positivos=positivos,
-                negativos=negativos,
-                mask_input=mask_base,
-                multimask_output=True,
-            )
+            if box and not positivos and not negativos:
+                # Segmentación solo por caja
+                _, masks_pred, input_box, scores = self.segmentador.segmentar_por_caja(
+                    img, box=box
+                )
+                mask, _ = self.segmentador.seleccionar_mejor_mascara_ponderada(
+                    masks_pred, scores, input_box
+                )
+            else:
+                _, mask, _ = self.segmentador.segmentar_por_prompts(
+                    img,
+                    positivos=positivos,
+                    negativos=negativos,
+                    mask_input=mask_base,
+                    multimask_output=True,
+                )
+
+            mask_uint8 = ((mask > 0).astype(np.uint8)) * 255
+
+            # Calcular medidas reales si se dispone de px_mm
+            medidas = None
+            if px_mm and px_mm > 0 and np.max(mask_uint8) > 0:
+                medidor = Medidor()
+                medidas = medidor.calcular_medidas_mascara(mask_uint8, px_mm)
+
             res_img = overlay_mask(img, mask, alpha=0.4)
-            return res_img, None
+            return res_img, mask_uint8, medidas, None
         except Exception as e:
-            return None, str(e)
+            return None, None, None, str(e)

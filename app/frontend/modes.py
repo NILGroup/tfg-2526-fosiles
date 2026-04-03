@@ -2,11 +2,16 @@
 de máscaras, incluyendo manejo de clics y sincronización con el estado."""
 
 from streamlit_image_coordinates import streamlit_image_coordinates
-from PIL import Image
+from PIL import Image, ImageDraw
 import math
 from io import BytesIO
 
-from app.frontend.rendering import build_viewer_image, draw_prompt_points
+from app.frontend.rendering import (
+    build_viewer_image,
+    draw_prompt_points,
+    draw_mask_measurements,
+    draw_scale,
+)
 from app.frontend.api_client import segmentar_con_prompts
 
 def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_lista_medidas, ancho_visor: int) -> None:
@@ -154,6 +159,50 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
                 st.session_state["mediciones"] = []
                 st.rerun()
 
+def _generar_mascara(st, image_file, positivos, negativos, box):
+    """Llama al backend para generar una máscara y la guarda en el estado."""
+    result = segmentar_con_prompts(
+        image_file=image_file,
+        img_bytes=st.session_state["img_orig_bytes"],
+        prompts_positivos=positivos,
+        prompts_negativos=negativos,
+        mask_base_bytes=st.session_state.get("mask_trilobite_bytes"),
+        box=box,
+        px_mm=st.session_state.get("ratio"),
+    )
+    if result.get("error"):
+        st.error(result["error"])
+        return
+
+    num_medida = len(st.session_state["mascaras_generadas"]) + 1
+    etiqueta = f"Máscara {num_medida}"
+
+    entrada = {
+        "id": num_medida,
+        "label": etiqueta,
+        "n_pos": len(positivos),
+        "n_neg": len(negativos),
+        "img": result["img"],
+        "img_bytes": result["img_bytes"],
+    }
+    if result.get("mask_bytes"):
+        entrada["mask_bytes"] = result["mask_bytes"]
+    if result.get("medidas"):
+        entrada["medidas"] = result["medidas"]
+    if box:
+        entrada["box"] = box
+
+    st.session_state["mascaras_generadas"].append(entrada)
+
+    # Limpiar prompts
+    st.session_state["mask_prompts_positivos"] = []
+    st.session_state["mask_prompts_negativos"] = []
+    st.session_state["mask_box_clicks"] = []
+    st.session_state["ultimo_click_mascara"] = None
+    st.session_state["mask_widget_key"] += 1
+    st.session_state["fuerza_mostrar_indice"] = len(st.session_state["mascaras_generadas"]) - 1
+
+
 def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contenedor_lista_medidas, ancho_visor: int) -> None:
     """Interfaz para el modo de máscara generada por un clic."""
 
@@ -175,9 +224,13 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 seleccion_indice = filas_seleccionadas[0] # Solo permitimos una (single-row)
 
     # Elegir qué imagen usar como base según la selección
+    entrada_sel = None
     if seleccion_indice >= 0 and st.session_state.get("mascaras_generadas"):
+        entrada_sel = st.session_state["mascaras_generadas"][seleccion_indice]
+
+    if entrada_sel and entrada_sel.get("img"):
         # Coger la imagen de la máscara seleccionada en la tabla
-        base_img = st.session_state["mascaras_generadas"][seleccion_indice]["img"].convert("RGB")
+        base_img = entrada_sel["img"].convert("RGB")
     else:
         # Si no hay ninguna seleccionada (o la lista está vacía), usar la imagen original
         img_orig_bytes = st.session_state.get("img_orig_bytes")
@@ -192,6 +245,29 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
     img_visor = base_img.resize((ancho_visor, alto_visor)).convert("RGB")
 
+    # Dibujar escala de 1mm
+    draw_scale(
+        img_visor,
+        st.session_state.get("ratio"),
+        st.session_state.get("escala_ref"),
+        ratio_escala,
+    )
+
+    # Dibuja medidas o caja de la entrada seleccionada
+    if entrada_sel:
+        medidas = entrada_sel.get("medidas")
+        if medidas:
+            draw_mask_measurements(img_visor, medidas, ratio_escala)
+        # Dibujar caja guardada (sin máscara aún)
+        if entrada_sel.get("box") and not entrada_sel.get("img"):
+            bx = entrada_sel["box"]
+            draw = ImageDraw.Draw(img_visor)
+            draw.rectangle(
+                [bx[0] * ratio_escala, bx[1] * ratio_escala,
+                 bx[2] * ratio_escala, bx[3] * ratio_escala],
+                outline="#FFA000", width=3,
+            )
+
     # Dibuja prompts acumulados en el visor para facilitar edición interactiva
     draw_prompt_points(st, img_visor, ratio_escala)
 
@@ -199,10 +275,11 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
     contenedor_info.info(
         """
         **Modo Máscaras:**
-        1. Selecciona el tipo de prompt (**Positivo** o **Negativo**).
-        2. Haz clic para **acumular** prompts en la imagen.
+        1. Selecciona el tipo de prompt: **Positivo**, **Negativo** o **Caja**.
+        2. Haz clic para **acumular** prompts. En modo Caja, haz **dos clics** para definir las esquinas.
         3. Pulsa **Generar máscara** para predecir a partir de los prompts.
-        4. Selecciona una fila de la tabla para visualizar máscaras ya generadas.
+        4. Las máscaras se miden automáticamente (ancho y alto reales).
+        5. Selecciona una fila de la tabla para visualizar máscaras ya generadas.
         """
     )
 
@@ -227,10 +304,57 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
         # Actualiar el último click
         if st.session_state["ultimo_click_mascara"] != point_visor:
             st.session_state["ultimo_click_mascara"] = point_visor
-            
+
             # Convertir a reales
             point_real = (point_visor[0] / ratio_escala, point_visor[1] / ratio_escala)
-            if st.session_state.get("mask_prompt_tipo", "Positivo") == "Positivo":
+            tipo = st.session_state.get("mask_prompt_tipo", "Positivo")
+
+            if tipo == "Caja":
+                # Si ya hay 2 clicks, guardar la caja en la tabla y reiniciar
+                if len(st.session_state["mask_box_clicks"]) >= 2:
+                    st.session_state["mask_box_clicks"] = []
+                st.session_state["mask_box_clicks"].append(point_real)
+
+                # Con 2 clicks, guardar caja en la tabla con medidas
+                if len(st.session_state["mask_box_clicks"]) == 2:
+                    bc = st.session_state["mask_box_clicks"]
+                    x1, y1 = bc[0]
+                    x2, y2 = bc[1]
+                    box = [min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)]
+                    num = len(st.session_state["mascaras_generadas"]) + 1
+
+                    # Calcular medidas de la caja directamente con px/mm
+                    medidas_caja = None
+                    ratio_px_mm = st.session_state.get("ratio")
+                    if ratio_px_mm and ratio_px_mm > 0:
+                        ancho_px = box[2] - box[0]
+                        alto_px = box[3] - box[1]
+                        medidas_caja = {
+                            "ancho_mm": round(ancho_px / ratio_px_mm, 2),
+                            "alto_mm": round(alto_px / ratio_px_mm, 2),
+                            "linea_ancho": {
+                                "p1": (box[0], (box[1] + box[3]) / 2),
+                                "p2": (box[2], (box[1] + box[3]) / 2),
+                            },
+                            "linea_alto": {
+                                "p1": ((box[0] + box[2]) / 2, box[1]),
+                                "p2": ((box[0] + box[2]) / 2, box[3]),
+                            },
+                        }
+
+                    st.session_state["mascaras_generadas"].append({
+                        "id": num,
+                        "label": f"Caja {num}",
+                        "n_pos": 0,
+                        "n_neg": 0,
+                        "box": box,
+                        "medidas": medidas_caja,
+                        "img": None,
+                        "img_bytes": None,
+                    })
+                    st.session_state["mask_box_clicks"] = []
+                    st.session_state["fuerza_mostrar_indice"] = len(st.session_state["mascaras_generadas"]) - 1
+            elif tipo == "Positivo":
                 st.session_state["mask_prompts_positivos"].append(point_real)
             else:
                 st.session_state["mask_prompts_negativos"].append(point_real)
@@ -241,7 +365,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
     with contenedor_lista_medidas:
         st.radio(
             "Tipo de prompt para el siguiente clic",
-            ["Positivo", "Negativo"],
+            ["Positivo", "Negativo", "Caja"],
             horizontal=True,
             key="mask_prompt_tipo",
         )
@@ -254,55 +378,36 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             if st.button("Generar máscara", type="primary", use_container_width=True):
                 positivos = st.session_state.get("mask_prompts_positivos", [])
                 negativos = st.session_state.get("mask_prompts_negativos", [])
-                if not positivos and not negativos:
-                    st.warning("Añade al menos un prompt positivo o negativo.")
+                box_clicks = st.session_state.get("mask_box_clicks", [])
+
+                box = None
+                if len(box_clicks) >= 2:
+                    x1, y1 = box_clicks[0]
+                    x2, y2 = box_clicks[1]
+                    box = [min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)]
+
+                if not positivos and not negativos and box is None:
+                    st.warning("Añade al menos un prompt (positivo, negativo o caja).")
                 else:
                     with st.spinner("Generando máscara..."):
-                        # Llamada al backend para generar la máscara
-                        result = segmentar_con_prompts(
-                            image_file=image_file,
-                            img_bytes=st.session_state["img_orig_bytes"],
-                            prompts_positivos=positivos,
-                            prompts_negativos=negativos,
-                            mask_base_bytes=st.session_state.get("mask_trilobite_bytes"),
-                        )
-                    if result.get("error"):
-                        st.error(result["error"])
-                    else:
-                        # Generar etiqueta automática
-                        num_medida = len(st.session_state["mascaras_generadas"]) + 1
-                        etiqueta = f"Máscara {num_medida}"
-
-                        # Se guarda la máscara generada en el estado
-                        st.session_state["mascaras_generadas"].append(
-                            {
-                                "id": num_medida,
-                                "label": etiqueta,
-                                "n_pos": len(positivos),
-                                "n_neg": len(negativos),
-                                "img": result["img"],
-                                "img_bytes": result["img_bytes"],
-                            }
-                        )
-
-                        # Limpiar prompts
-                        st.session_state["mask_prompts_positivos"] = []
-                        st.session_state["mask_prompts_negativos"] = []
-                        st.session_state["ultimo_click_mascara"] = None
-                        st.session_state["mask_widget_key"] += 1
-                        st.session_state["fuerza_mostrar_indice"] = len(st.session_state["mascaras_generadas"]) - 1
-                        st.rerun()
+                        _generar_mascara(st, image_file, positivos, negativos, box)
+                    st.rerun()
 
         # Botón para deshacer el último prompt añadido
         with col_b:
             if st.button("Deshacer último", use_container_width=True):
                 tipo = st.session_state.get("mask_prompt_tipo", "Positivo")
-                if tipo == "Positivo" and st.session_state.get("mask_prompts_positivos"):
+                changed = False
+                if tipo == "Caja" and st.session_state.get("mask_box_clicks"):
+                    st.session_state["mask_box_clicks"].pop()
+                    changed = True
+                elif tipo == "Positivo" and st.session_state.get("mask_prompts_positivos"):
                     st.session_state["mask_prompts_positivos"].pop()
-                    st.session_state["mask_widget_key"] += 1
-                    st.rerun()
-                if tipo == "Negativo" and st.session_state.get("mask_prompts_negativos"):
+                    changed = True
+                elif tipo == "Negativo" and st.session_state.get("mask_prompts_negativos"):
                     st.session_state["mask_prompts_negativos"].pop()
+                    changed = True
+                if changed:
                     st.session_state["mask_widget_key"] += 1
                     st.rerun()
 
@@ -311,23 +416,29 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             if st.button("Limpiar prompts", use_container_width=True):
                 st.session_state["mask_prompts_positivos"] = []
                 st.session_state["mask_prompts_negativos"] = []
+                st.session_state["mask_box_clicks"] = []
                 st.session_state["mask_widget_key"] += 1
                 st.rerun()
 
-        # Mostrar tabla de máscaras generadas
+        # Mostrar tabla de máscaras/cajas generadas
         if st.session_state.get("mascaras_generadas"):
             data_for_table = []
             for m in st.session_state["mascaras_generadas"]:
-                data_for_table.append(
-                    {
-                        "ID": m["id"],
-                        "Etiqueta": m["label"],
-                        "Prompts +": m.get("n_pos", 1),
-                        "Prompts -": m.get("n_neg", 0),
-                    }
-                )
+                tiene_mascara = m.get("img") is not None
+                row = {
+                    "ID": m["id"],
+                    "Etiqueta": m["label"],
+                    "Tipo": "Máscara" if tiene_mascara else "Caja",
+                }
+                medidas = m.get("medidas")
+                if medidas:
+                    row["Ancho (mm)"] = medidas.get("ancho_mm", "")
+                    row["Alto (mm)"] = medidas.get("alto_mm", "")
+                else:
+                    row["Ancho (mm)"] = ""
+                    row["Alto (mm)"] = ""
+                data_for_table.append(row)
 
-            # Tabla de selección (decide qué máscara se muestra en el visor)
             st.dataframe(
                 data_for_table,
                 hide_index=True,
@@ -341,7 +452,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
             col_d, col_e, col_f = st.columns(3)
 
-            # Edición de etiqueta para la máscara seleccionada
+            # Leer selección de la tabla
             selected_idx = -1
             selection_state = st.session_state.get("mask_table_selection")
             if isinstance(selection_state, dict) and "selection" in selection_state:
@@ -351,26 +462,27 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
             if 0 <= selected_idx < len(st.session_state["mascaras_generadas"]):
                 selected_mask = st.session_state["mascaras_generadas"][selected_idx]
-                # Campo de texto para editar la etiqueta de la máscara seleccionada
+
+                # Editar etiqueta
                 with col_d:
                     nueva_etiqueta = st.text_input(
                         label="Editar etiqueta",
                         label_visibility="collapsed",
                         placeholder="Editar etiqueta",
-                        value = selected_mask["label"],
+                        value=selected_mask["label"],
                         key=f"mask_label_input_{selected_mask.get('id')}",
                     )
-                    # Si la etiqueta ha cambiado, actualizarla
                     if nueva_etiqueta != selected_mask["label"]:
                         selected_mask["label"] = nueva_etiqueta.strip()
                         st.rerun()
 
-            # Botón para borrar todas las máscaras generadas
+            # Botón para borrar todas
             with col_f:
                 if st.button("Borrar todas", type="primary", key="btn_borrar_mascaras", use_container_width=True):
                     st.session_state["mascaras_generadas"] = []
                     st.session_state["mask_prompts_positivos"] = []
                     st.session_state["mask_prompts_negativos"] = []
+                    st.session_state["mask_box_clicks"] = []
                     st.session_state["ultimo_click_mascara"] = None
                     if "mask_table_selection" in st.session_state:
                         del st.session_state["mask_table_selection"]

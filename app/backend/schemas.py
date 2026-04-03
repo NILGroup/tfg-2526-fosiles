@@ -27,4 +27,6 @@ class RespuestaTrilobite(BaseModel):
 class RespuestaPunto(BaseModel):
     success: bool = True
     imagen_procesada: str
+    mascara: Optional[str] = None
+    medidas: Optional[dict] = None
     mensaje: str = "Segmentación por punto exitosa"

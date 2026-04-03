@@ -86,6 +86,8 @@ def segmentar_con_prompts(
     prompts_positivos: List[Tuple[float, float]],
     prompts_negativos: List[Tuple[float, float]],
     mask_base_bytes: Optional[bytes] = None,
+    box: Optional[List[float]] = None,
+    px_mm: Optional[float] = None,
 ) -> Dict[str, Optional[object]]:
     files = {"file": (image_file.name, img_bytes, image_file.type)}
     data_payload = {
@@ -98,6 +100,10 @@ def segmentar_con_prompts(
     }
     if mask_base_bytes:
         data_payload["mascara_base"] = base64.b64encode(mask_base_bytes).decode("utf-8")
+    if box:
+        data_payload["caja"] = json.dumps(box)
+    if px_mm is not None:
+        data_payload["px_mm"] = str(px_mm)
 
     response = requests.post(f"{API_BASE_URL}/segmentar-punto/", files=files, data=data_payload)
 
@@ -111,7 +117,14 @@ def segmentar_con_prompts(
     img_bytes_final = base64.b64decode(data["imagen_procesada"])
     img = Image.open(BytesIO(img_bytes_final)).convert("RGB")
 
-    return {
+    result = {
         "img_bytes": img_bytes_final,
         "img": img,
     }
+
+    if data.get("mascara"):
+        result["mask_bytes"] = base64.b64decode(data["mascara"])
+    if data.get("medidas"):
+        result["medidas"] = data["medidas"]
+
+    return result

@@ -16,7 +16,7 @@ class Medidor:
         """
         Calcula el ancho y alto en milímetros de la bounding box del contorno de una máscara
         a partir de la relación px/mm.
-        
+
         :param mascara: Máscara.
         :param px_mm: Valor de la relación px/mm de la imagen.
         """
@@ -25,6 +25,72 @@ class Medidor:
         bbox_w_mm = self.bbox[2] / px_mm
         bbox_h_mm = self.bbox[3] / px_mm
         return bbox_w_mm, bbox_h_mm
+
+    def calcular_medidas_mascara(self, mascara, px_mm):
+        """
+        Recorre la máscara fila a fila y columna a columna para encontrar la zona
+        más ancha y la más alta de la máscara real (no de la bounding box).
+
+        Devuelve un diccionario con las líneas de medición y los valores en mm:
+        {
+            "ancho_mm": float,
+            "alto_mm": float,
+            "linea_ancho": {"p1": (x1, y), "p2": (x2, y)},   # fila más ancha
+            "linea_alto":  {"p1": (x, y1), "p2": (x, y2)},   # columna más alta
+        }
+        """
+        binaria = (mascara > 0).astype(np.uint8)
+
+        # --- Fila más ancha ---
+        max_ancho_px = 0
+        mejor_fila = 0
+        mejor_x_min = 0
+        mejor_x_max = 0
+
+        for y in range(binaria.shape[0]):
+            fila = binaria[y]
+            indices = np.where(fila > 0)[0]
+            if len(indices) == 0:
+                continue
+            x_min, x_max = int(indices[0]), int(indices[-1])
+            ancho = x_max - x_min
+            if ancho > max_ancho_px:
+                max_ancho_px = ancho
+                mejor_fila = y
+                mejor_x_min = x_min
+                mejor_x_max = x_max
+
+        # --- Columna más alta ---
+        max_alto_px = 0
+        mejor_col = 0
+        mejor_y_min = 0
+        mejor_y_max = 0
+
+        for x in range(binaria.shape[1]):
+            col = binaria[:, x]
+            indices = np.where(col > 0)[0]
+            if len(indices) == 0:
+                continue
+            y_min, y_max = int(indices[0]), int(indices[-1])
+            alto = y_max - y_min
+            if alto > max_alto_px:
+                max_alto_px = alto
+                mejor_col = x
+                mejor_y_min = y_min
+                mejor_y_max = y_max
+
+        return {
+            "ancho_mm": round(max_ancho_px / px_mm, 2),
+            "alto_mm": round(max_alto_px / px_mm, 2),
+            "linea_ancho": {
+                "p1": (mejor_x_min, mejor_fila),
+                "p2": (mejor_x_max, mejor_fila),
+            },
+            "linea_alto": {
+                "p1": (mejor_col, mejor_y_min),
+                "p2": (mejor_col, mejor_y_max),
+            },
+        }
 
     def visualizar_mediciones(self, imagen, mascara, ancho_mm, alto_mm):
         """

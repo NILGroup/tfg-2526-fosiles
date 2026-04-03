@@ -1,6 +1,7 @@
 """API FastAPI del proyecto: define endpoints para detectar regla y segmentar trilobites,
 delegando el procesamiento en los servicios de backend y devolviendo respuestas tipadas."""
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -138,8 +139,10 @@ def create_app() -> FastAPI:
         prompts_positivos: str = Form("[]"),
         prompts_negativos: str = Form("[]"),
         mascara_base: Optional[str] = Form(None),
+        caja: Optional[str] = Form(None),
+        px_mm: Optional[float] = Form(None),
     ):
-        """Endpoint para segmentar con uno o varios prompts."""
+        """Endpoint para segmentar con uno o varios prompts y/o una caja."""
 
         if file.content_type not in ["image/jpeg", "image/png"]:
             raise HTTPException(status_code=400, detail="Imagen inválida")
@@ -148,8 +151,8 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=400, detail="point_label debe ser 0 (negativo) o 1 (positivo)")
 
         try:
-            contents = await file.read() # Leer el contenido del archivo subido
-            img = decode_image(contents) # Decodificar la imagen a un array de NumPy
+            contents = await file.read()
+            img = decode_image(contents)
 
             positivos = parse_points(prompts_positivos)
             negativos = parse_points(prompts_negativos)
@@ -157,27 +160,45 @@ def create_app() -> FastAPI:
             if mascara_base:
                 mask_base_np = decode_png_base64_mask(mascara_base)
 
-            if not positivos and not negativos and mask_base_np is None:
+            # Parsear caja opcional [x_min, y_min, x_max, y_max]
+            box = None
+            if caja:
+                box = json.loads(caja)
+
+            if not positivos and not negativos and mask_base_np is None and box is None:
                 if x is None or y is None:
                     raise HTTPException(
                         status_code=400,
-                        detail="Debes enviar x/y o listas prompts_positivos/prompts_negativos",
+                        detail="Debes enviar x/y, prompts, o una caja",
                     )
                 res_img, error = services.segmentar_con_punto(img, x, y, point_label)
-            else:
-                res_img, error = services.segmentar_con_prompts(
-                    img,
-                    positivos,
-                    negativos,
-                    mask_base=mask_base_np,
+                return (
+                    RespuestaPunto(imagen_procesada=encode_jpg_base64(res_img))
+                    if not error and res_img is not None
+                    else RespuestaError(error=error or "Error desconocido")
                 )
+
+            res_img, mask_uint8, medidas, error = services.segmentar_con_prompts(
+                img,
+                positivos,
+                negativos,
+                mask_base=mask_base_np,
+                box=box,
+                px_mm=px_mm,
+            )
 
             if error or res_img is None:
                 return RespuestaError(error=error or "Error desconocido")
 
-            return RespuestaPunto(
+            resp = RespuestaPunto(
                 imagen_procesada=encode_jpg_base64(res_img),
             )
+            if mask_uint8 is not None:
+                resp.mascara = encode_png_base64(mask_uint8)
+            if medidas is not None:
+                resp.medidas = medidas
+            return resp
+
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
         except HTTPException:

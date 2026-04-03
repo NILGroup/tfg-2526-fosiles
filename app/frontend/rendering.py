@@ -216,6 +216,16 @@ def _draw_scale_from_marks(
 # ---- FUNCIONES PÚBLICAS ----
 # ----------------------------
 
+def draw_scale(
+    img_rgb: Image.Image,
+    ratio_px_mm: Optional[float],
+    escala_ref: Optional[Dict[str, Any]],
+    ratio_escala: float,
+) -> None:
+    """Dibuja la escala de referencia (1 mm) sobre la imagen del visor."""
+    if not _draw_scale_from_marks(img_rgb, escala_ref, ratio_escala):
+        _draw_scale_generic(img_rgb, ratio_px_mm, ratio_escala)
+
 def draw_prompt_points(
     st,
     img_visor: Image.Image,
@@ -235,6 +245,66 @@ def draw_prompt_points(
         draw.ellipse([x - r, y - r, x + r, y + r], fill="#D50000", outline="white", width=2)
         draw.line([(x - 4, y - 4), (x + 4, y + 4)], fill="white", width=2)
         draw.line([(x - 4, y + 4), (x + 4, y - 4)], fill="white", width=2)
+
+    # Dibujar caja en progreso (1 click hecho)
+    box_clicks = st.session_state.get("mask_box_clicks", [])
+    if len(box_clicks) == 1:
+        x = box_clicks[0][0] * ratio_escala
+        y = box_clicks[0][1] * ratio_escala
+        r = 6
+        draw.ellipse([x - r, y - r, x + r, y + r], fill="#FFA000", outline="white", width=2)
+    elif len(box_clicks) == 2:
+        x1 = box_clicks[0][0] * ratio_escala
+        y1 = box_clicks[0][1] * ratio_escala
+        x2 = box_clicks[1][0] * ratio_escala
+        y2 = box_clicks[1][1] * ratio_escala
+        draw.rectangle([min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)], outline="#FFA000", width=3)
+
+
+def draw_mask_measurements(
+    img_visor: Image.Image,
+    medidas: dict,
+    ratio_escala: float,
+) -> None:
+    """Dibuja las líneas de medición (ancho/alto) sobre la imagen del visor en la zona
+    más ancha y más alta de la máscara."""
+    draw = ImageDraw.Draw(img_visor)
+    font = ImageFont.load_default(size=18)
+
+    # Línea de ancho (horizontal en la fila más ancha)
+    la = medidas.get("linea_ancho", {})
+    if la.get("p1") and la.get("p2"):
+        p1 = (la["p1"][0] * ratio_escala, la["p1"][1] * ratio_escala)
+        p2 = (la["p2"][0] * ratio_escala, la["p2"][1] * ratio_escala)
+        draw.line([p1, p2], fill="#00FFFF", width=2)
+        # Flechas en los extremos
+        r = 4
+        draw.ellipse([p1[0] - r, p1[1] - r, p1[0] + r, p1[1] + r], fill="#00FFFF")
+        draw.ellipse([p2[0] - r, p2[1] - r, p2[0] + r, p2[1] + r], fill="#00FFFF")
+        # Etiqueta
+        mid_x = (p1[0] + p2[0]) / 2
+        label = f"{medidas['ancho_mm']:.2f} mm"
+        bbox = draw.textbbox((mid_x, p1[1] - 16), label, font=font, anchor="ms")
+        pad = 3
+        draw.rectangle((bbox[0] - pad, bbox[1] - pad, bbox[2] + pad, bbox[3] + pad), fill=(0, 0, 0, 200))
+        draw.text((mid_x, p1[1] - 16), label, fill="white", font=font, anchor="ms")
+
+    # Línea de alto (vertical en la columna más alta)
+    la2 = medidas.get("linea_alto", {})
+    if la2.get("p1") and la2.get("p2"):
+        p1 = (la2["p1"][0] * ratio_escala, la2["p1"][1] * ratio_escala)
+        p2 = (la2["p2"][0] * ratio_escala, la2["p2"][1] * ratio_escala)
+        draw.line([p1, p2], fill="#00FFFF", width=2)
+        r = 4
+        draw.ellipse([p1[0] - r, p1[1] - r, p1[0] + r, p1[1] + r], fill="#00FFFF")
+        draw.ellipse([p2[0] - r, p2[1] - r, p2[0] + r, p2[1] + r], fill="#00FFFF")
+        # Etiqueta
+        mid_y = (p1[1] + p2[1]) / 2
+        label = f"{medidas['alto_mm']:.2f} mm"
+        bbox = draw.textbbox((p1[0] + 16, mid_y), label, font=font, anchor="lm")
+        pad = 3
+        draw.rectangle((bbox[0] - pad, bbox[1] - pad, bbox[2] + pad, bbox[3] + pad), fill=(0, 0, 0, 200))
+        draw.text((p1[0] + 16, mid_y), label, fill="white", font=font, anchor="lm")
 
 def build_viewer_image(
     original: Image.Image,

@@ -85,6 +85,7 @@ if image_file:
         st.session_state["mascaras_generadas"] = []
         st.session_state["mask_prompts_positivos"] = []
         st.session_state["mask_prompts_negativos"] = []
+        st.session_state["mask_box_clicks"] = []
         st.session_state["ultimo_click_mascara"] = None
         if "mask_table_selection" in st.session_state:
             del st.session_state["mask_table_selection"]
@@ -132,26 +133,37 @@ if image_file:
                     st.session_state["mask_trilobite_bytes"] = result_trilo["mask_bytes"]
                     st.session_state["step"] = 2
 
-                    # Dibujar las líneas de medición automática sobre el trilobite segmentado
-                    x_mid = (bbox["x_min"] + bbox["x_max"]) / 2
-                    y_mid = (bbox["y_min"] + bbox["y_max"]) / 2
+                    # Dibujar las líneas de medición automática en la zona más ancha/alta de la máscara
+                    linea_ancho = bbox.get("linea_ancho", {})
+                    linea_alto = bbox.get("linea_alto", {})
 
-                    st.session_state["mediciones"] = [
-                        {
-                            "p1": (x_mid, bbox["y_min"]),
-                            "p2": (x_mid, bbox["y_max"]),
+                    mediciones = []
+                    if linea_alto.get("p1") and linea_alto.get("p2"):
+                        mediciones.append({
+                            "p1": tuple(linea_alto["p1"]),
+                            "p2": tuple(linea_alto["p2"]),
                             "label": "Alto",
-                            "dist_mm": bbox["alto_mm"]
-                        },
-                        {
-                            "p1": (bbox["x_min"], y_mid),
-                            "p2": (bbox["x_max"], y_mid),
+                            "dist_mm": bbox["alto_mm"],
+                        })
+                    if linea_ancho.get("p1") and linea_ancho.get("p2"):
+                        mediciones.append({
+                            "p1": tuple(linea_ancho["p1"]),
+                            "p2": tuple(linea_ancho["p2"]),
                             "label": "Ancho",
-                            "dist_mm": bbox["ancho_mm"]
-                        }
-                    ]
+                            "dist_mm": bbox["ancho_mm"],
+                        })
+                    st.session_state["mediciones"] = mediciones
 
                     # Agregar la máscara del trilobite completo a la lista
+                    medidas_trilo = None
+                    if linea_ancho.get("p1") and linea_alto.get("p1"):
+                        medidas_trilo = {
+                            "ancho_mm": bbox["ancho_mm"],
+                            "alto_mm": bbox["alto_mm"],
+                            "linea_ancho": linea_ancho,
+                            "linea_alto": linea_alto,
+                        }
+
                     st.session_state["mascaras_generadas"] = [
                         {
                             "id": 1,
@@ -161,6 +173,7 @@ if image_file:
                             "img": result_trilo["img"],
                             "img_bytes": result_trilo["img_bytes"],
                             "mask_bytes": result_trilo["mask_bytes"],
+                            "medidas": medidas_trilo,
                         }
                     ]
 
