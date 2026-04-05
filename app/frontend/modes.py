@@ -208,20 +208,15 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
     # Recuperar la selección de la tabla antes de dibujar la imagen
     seleccion_indice = -1
-    
+
     # Si se acaba de generar una máscara, se muestra
     if st.session_state.get("fuerza_mostrar_indice") is not None:
         seleccion_indice = st.session_state["fuerza_mostrar_indice"]
-        # Limpiar el flag para que las siguientes interacciones usen la selección normal
         del st.session_state["fuerza_mostrar_indice"]
 
-    # Si no, se lee la selección de la tabla (si existe)
-    elif "mask_table_selection" in st.session_state:
-        df_selection = st.session_state["mask_table_selection"]
-        if isinstance(df_selection, dict) and "selection" in df_selection:
-            filas_seleccionadas = df_selection["selection"].get("rows", [])
-            if filas_seleccionadas:
-                seleccion_indice = filas_seleccionadas[0] # Solo permitimos una (single-row)
+    # Por defecto, mostrar la última máscara generada
+    elif st.session_state.get("mascaras_generadas"):
+        seleccion_indice = len(st.session_state["mascaras_generadas"]) - 1
 
     # Elegir qué imagen usar como base según la selección
     entrada_sel = None
@@ -439,51 +434,48 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     row["Alto (mm)"] = ""
                 data_for_table.append(row)
 
-            st.dataframe(
+            edited_df = st.data_editor(
                 data_for_table,
                 hide_index=True,
-                on_select="rerun",
-                selection_mode="single-row",
-                key="mask_table_selection",
+                num_rows="dynamic",
+                key="mask_table_editor",
                 column_config={
                     "ID": None,
+                    "Etiqueta": st.column_config.TextColumn(
+                        "Etiqueta",
+                        help="Haz doble clic para editar el nombre",
+                        required=True,
+                    ),
+                    "Tipo": st.column_config.TextColumn("Tipo", disabled=True),
+                    "Ancho (mm)": st.column_config.NumberColumn("Ancho (mm)", format="%.2f", disabled=True),
+                    "Alto (mm)": st.column_config.NumberColumn("Alto (mm)", format="%.2f", disabled=True),
                 },
+                disabled=["Tipo", "Ancho (mm)", "Alto (mm)"],
             )
 
-            col_d, col_e, col_f = st.columns(3)
+            # Sincronizar borrados
+            if len(edited_df) < len(st.session_state["mascaras_generadas"]):
+                ids_restantes = [row["ID"] for row in edited_df]
+                id_to_mask = {m["id"]: m for m in st.session_state["mascaras_generadas"]}
+                st.session_state["mascaras_generadas"] = [id_to_mask[i] for i in ids_restantes if i in id_to_mask]
+                st.rerun()
 
-            # Leer selección de la tabla
-            selected_idx = -1
-            selection_state = st.session_state.get("mask_table_selection")
-            if isinstance(selection_state, dict) and "selection" in selection_state:
-                rows = selection_state["selection"].get("rows", [])
-                if rows:
-                    selected_idx = rows[0]
-
-            if 0 <= selected_idx < len(st.session_state["mascaras_generadas"]):
-                selected_mask = st.session_state["mascaras_generadas"][selected_idx]
-
-                # Editar etiqueta
-                with col_d:
-                    nueva_etiqueta = st.text_input(
-                        label="Editar etiqueta",
-                        label_visibility="collapsed",
-                        placeholder="Editar etiqueta",
-                        value=selected_mask["label"],
-                        key=f"mask_label_input_{selected_mask.get('id')}",
-                    )
-                    if nueva_etiqueta != selected_mask["label"]:
-                        selected_mask["label"] = nueva_etiqueta.strip()
-                        st.rerun()
+            # Sincronizar cambios de etiqueta
+            elif len(edited_df) == len(st.session_state["mascaras_generadas"]):
+                cambios = False
+                for row in edited_df:
+                    for m in st.session_state["mascaras_generadas"]:
+                        if m["id"] == row["ID"] and m["label"] != row["Etiqueta"]:
+                            m["label"] = row["Etiqueta"]
+                            cambios = True
+                if cambios:
+                    st.rerun()
 
             # Botón para borrar todas
-            with col_f:
-                if st.button("Borrar todas", type="primary", key="btn_borrar_mascaras", use_container_width=True):
-                    st.session_state["mascaras_generadas"] = []
-                    st.session_state["mask_prompts_positivos"] = []
-                    st.session_state["mask_prompts_negativos"] = []
-                    st.session_state["mask_box_clicks"] = []
-                    st.session_state["ultimo_click_mascara"] = None
-                    if "mask_table_selection" in st.session_state:
-                        del st.session_state["mask_table_selection"]
-                    st.rerun()
+            if st.button("Borrar todas", type="primary", key="btn_borrar_mascaras"):
+                st.session_state["mascaras_generadas"] = []
+                st.session_state["mask_prompts_positivos"] = []
+                st.session_state["mask_prompts_negativos"] = []
+                st.session_state["mask_box_clicks"] = []
+                st.session_state["ultimo_click_mascara"] = None
+                st.rerun()

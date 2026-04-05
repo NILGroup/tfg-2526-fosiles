@@ -176,8 +176,12 @@ def _draw_scale_from_marks(
         draw.line([(x2, y1), (x2, y2)], fill="white", width=3)
 
         text_x = (x1 + x2) / 2
-        text_y = max(12, y1 - 8)
-        
+        # Arriba si cabe, abajo si no
+        if y1 - 24 >= 12:
+            text_y = y1 - 12
+        else:
+            text_y = y2 + 16
+
     # Caso Regla Vertical: Dibuja dos líneas horizontales que delimitan 1mm
     elif orientation == "vertical" \
     and "y" in mark_1 and "y" in mark_2 and x_min is not None and x_max is not None:
@@ -187,7 +191,7 @@ def _draw_scale_from_marks(
         x2 = int(round(x_max * ratio_escala))
         y1, y2 = sorted((y1, y2))
         x1, x2 = sorted((x1, x2))
-        
+
         x1 = max(0, min(img_rgb.width - 1, x1))
         x2 = max(0, min(img_rgb.width - 1, x2))
         y1 = max(0, min(img_rgb.height - 1, y1))
@@ -198,8 +202,14 @@ def _draw_scale_from_marks(
         draw.line([(x1, y1), (x2, y1)], fill="white", width=3)
         draw.line([(x1, y2), (x2, y2)], fill="white", width=3)
 
-        text_x = x2 + 24
         text_y = (y1 + y2) / 2
+        # Izquierda si cabe, derecha si no, centro como último recurso
+        if x1 - 40 >= 0:
+            text_x = x1 - 30
+        elif x2 + 40 < img_rgb.width:
+            text_x = x2 + 30
+        else:
+            text_x = (x1 + x2) / 2
     else:
         return False
 

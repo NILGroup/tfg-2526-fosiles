@@ -1,3 +1,6 @@
+"""Esquemas Pydantic de respuesta de la API: definen la estructura tipada
+de las respuestas para los endpoints de regla, segmentación y errores."""
+
 from pydantic import BaseModel
 from typing import List, Optional
 

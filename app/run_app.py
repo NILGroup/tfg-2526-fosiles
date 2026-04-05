@@ -1,3 +1,6 @@
+"""Orquestador de procesos: lanza FastAPI y Streamlit como subprocesos
+y los supervisa hasta que uno termine o se reciba Ctrl+C."""
+
 import sys
 import time
 from pathlib import Path
