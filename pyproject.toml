@@ -8,6 +8,7 @@ dependencies = [
     "fastapi[standard]>=0.129.0",
     "gdown>=5.2.0",
     "ipykernel>=7.1.0",
+    "ipympl>=0.10.0",
     "label-studio>=1.22.0",
     "matplotlib>=3.10.7",
     "notebook>=7.5.4",

@@ -19,11 +19,7 @@ def main() -> int:
     project_root = Path(__file__).resolve().parents[1]
 
     fastapi_proc = Popen(
-        [sys.executable, "-m", "fastapi", "dev", "app/main.py",
-         "--reload-exclude", ".venv*",
-         "--reload-exclude", "data",
-         "--reload-exclude", "models",
-        ],
+        [sys.executable, "-m", "fastapi", "dev", "app/main.py"],
         cwd=project_root,
     )
     streamlit_proc = Popen(
