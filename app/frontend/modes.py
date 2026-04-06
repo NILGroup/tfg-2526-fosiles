@@ -18,6 +18,9 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
     """Interfaz para el modo de medición."""
 
     original = st.session_state["img_medicion"]
+    if original is None:
+        st.warning("No hay imagen de medición disponible. Segmenta primero el trilobite.")
+        return
     img_final_visor, ratio_escala, _ = build_viewer_image(
         original,
         st.session_state["mediciones"],
@@ -159,8 +162,11 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
                 st.session_state["mediciones"] = []
                 st.rerun()
 
-def _generar_mascara(st, image_file, positivos, negativos, box):
-    """Llama al backend para generar una máscara y la guarda en el estado."""
+def _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indice=None):
+    """Llama al backend para generar una máscara y la guarda en el estado.
+
+    Si actualizar_indice no es None, actualiza la entrada existente en vez de crear una nueva.
+    """
     result = segmentar_con_prompts(
         image_file=image_file,
         img_bytes=st.session_state["img_orig_bytes"],
@@ -174,25 +180,39 @@ def _generar_mascara(st, image_file, positivos, negativos, box):
         st.error(result["error"])
         return
 
-    num_medida = len(st.session_state["mascaras_generadas"]) + 1
-    etiqueta = f"Máscara {num_medida}"
+    if actualizar_indice is not None:
+        # Actualizar entrada existente (caja sin máscara) con los resultados de SAM
+        entrada = st.session_state["mascaras_generadas"][actualizar_indice]
+        entrada["img"] = result["img"]
+        entrada["img_bytes"] = result["img_bytes"]
+        entrada["n_pos"] = len(positivos)
+        entrada["n_neg"] = len(negativos)
+        if result.get("mask_bytes"):
+            entrada["mask_bytes"] = result["mask_bytes"]
+        if result.get("medidas"):
+            entrada["medidas"] = result["medidas"]
+        idx = actualizar_indice
+    else:
+        num_medida = len(st.session_state["mascaras_generadas"]) + 1
+        etiqueta = f"Máscara {num_medida}"
 
-    entrada = {
-        "id": num_medida,
-        "label": etiqueta,
-        "n_pos": len(positivos),
-        "n_neg": len(negativos),
-        "img": result["img"],
-        "img_bytes": result["img_bytes"],
-    }
-    if result.get("mask_bytes"):
-        entrada["mask_bytes"] = result["mask_bytes"]
-    if result.get("medidas"):
-        entrada["medidas"] = result["medidas"]
-    if box:
-        entrada["box"] = box
+        entrada = {
+            "id": num_medida,
+            "label": etiqueta,
+            "n_pos": len(positivos),
+            "n_neg": len(negativos),
+            "img": result["img"],
+            "img_bytes": result["img_bytes"],
+        }
+        if result.get("mask_bytes"):
+            entrada["mask_bytes"] = result["mask_bytes"]
+        if result.get("medidas"):
+            entrada["medidas"] = result["medidas"]
+        if box:
+            entrada["box"] = box
 
-    st.session_state["mascaras_generadas"].append(entrada)
+        st.session_state["mascaras_generadas"].append(entrada)
+        idx = len(st.session_state["mascaras_generadas"]) - 1
 
     # Limpiar prompts
     st.session_state["mask_prompts_positivos"] = []
@@ -200,7 +220,7 @@ def _generar_mascara(st, image_file, positivos, negativos, box):
     st.session_state["mask_box_clicks"] = []
     st.session_state["ultimo_click_mascara"] = None
     st.session_state["mask_widget_key"] += 1
-    st.session_state["fuerza_mostrar_indice"] = len(st.session_state["mascaras_generadas"]) - 1
+    st.session_state["fuerza_mostrar_indice"] = idx
 
 
 def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contenedor_lista_medidas, ancho_visor: int) -> None:
@@ -381,11 +401,17 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     x2, y2 = box_clicks[1]
                     box = [min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)]
 
+                # Si no hay box de clicks pendientes, buscar caja sin máscara en la entrada seleccionada
+                idx_actualizar = None
+                if box is None and entrada_sel and entrada_sel.get("box") and not entrada_sel.get("img"):
+                    box = entrada_sel["box"]
+                    idx_actualizar = seleccion_indice
+
                 if not positivos and not negativos and box is None:
                     st.warning("Añade al menos un prompt (positivo, negativo o caja).")
                 else:
                     with st.spinner("Generando máscara..."):
-                        _generar_mascara(st, image_file, positivos, negativos, box)
+                        _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indice=idx_actualizar)
                     st.rerun()
 
         # Botón para deshacer el último prompt añadido
