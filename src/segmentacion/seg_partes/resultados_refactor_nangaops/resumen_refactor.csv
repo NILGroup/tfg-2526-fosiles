@@ -1,4 +1,0 @@
-imagen,ok,score_mascara_global,n_auto_raw,n_points_raw,n_pool_filtered,n_cands_final,cefalon_state,torso_state,pigidio_state,cefalon_conf,torso_conf,pigidio_conf,salida
-data/nangaops/q33-874-2.jpg,True,0.15963450573641277,47,9,20,17,PRESENTE,PRESENTE,INCIERTO,0.6648330873667234,0.7035037486881766,0.5702772552677344,src/segmentacion/seg_partes/resultados_refactor_nangaops/q33-874-2_refactor.png
-data/nangaops/q51-1473-2.jpg,True,0.06744419047215493,41,9,14,9,PRESENTE,PRESENTE,AUSENTE,0.6614337029055304,0.7493505239229402,0.0,src/segmentacion/seg_partes/resultados_refactor_nangaops/q51-1473-2_refactor.png
-data/nangaops/qm52-3621-2.jpg,True,0.12731632944983326,58,9,15,11,PRESENTE,PRESENTE,AUSENTE,0.7404837816666201,0.7325694019527895,0.0,src/segmentacion/seg_partes/resultados_refactor_nangaops/qm52-3621-2_refactor.png

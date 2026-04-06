@@ -1,6 +1,0 @@
-imagen,ok,metodo,score_mascara_global,n_auto_keep,n_prompt_keep,cefalon_presente,torso_presente,pigidio_presente,salida
-data/20151209/q122-57-1.jpg,True,auto,0.11749058870885916,2,2,False,True,True,src/segmentacion/seg_partes/resultados_metodo2_lote/q122-57-1_auto.png
-data/20151209/q127-14-1.jpg,True,auto,0.1266134554829669,5,6,True,True,False,src/segmentacion/seg_partes/resultados_metodo2_lote/q127-14-1_auto.png
-data/20151209/q127-14-2.jpg,True,auto,0.033878511876421984,0,3,False,False,False,src/segmentacion/seg_partes/resultados_metodo2_lote/q127-14-2_auto.png
-data/20151209/q138-31-1.jpg,True,auto,0.10988414667588649,17,7,True,True,True,src/segmentacion/seg_partes/resultados_metodo2_lote/q138-31-1_auto.png
-data/20151209/q138-31-2.jpg,True,auto,0.0758490061789866,5,3,True,True,False,src/segmentacion/seg_partes/resultados_metodo2_lote/q138-31-2_auto.png

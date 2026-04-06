@@ -1,9 +1,0 @@
-imagen,ok,score_mascara,px_cefalon,px_torso,px_pigidio,salida
-data/20151209/q122-57-1.jpg,True,0.11749058870885916,156544,313257,121952,src/segmentacion/seg_partes/resultados_intento1/q122-57-1_intento1.png
-data/20151209/q127-14-1.jpg,True,0.1266134554829669,161574,329576,88720,src/segmentacion/seg_partes/resultados_intento1/q127-14-1_intento1.png
-data/20151209/q127-14-2.jpg,True,0.033878511876421984,230816,389561,146320,src/segmentacion/seg_partes/resultados_intento1/q127-14-2_intento1.png
-data/20151209/q138-31-1.jpg,True,0.10988414667588649,145577,230626,70832,src/segmentacion/seg_partes/resultados_intento1/q138-31-1_intento1.png
-data/20151209/q138-31-2.jpg,True,0.0758490061789866,130118,242988,19784,src/segmentacion/seg_partes/resultados_intento1/q138-31-2_intento1.png
-data/20151209/q138-31-3.jpg,True,0.007925683205041896,189971,408187,116087,src/segmentacion/seg_partes/resultados_intento1/q138-31-3_intento1.png
-data/20151209/q142-16-1.jpg,True,0.20128401378048733,167455,215527,53341,src/segmentacion/seg_partes/resultados_intento1/q142-16-1_intento1.png
-data/20151209/q142-16-2.jpg,True,0.18149500898538726,111214,276460,72972,src/segmentacion/seg_partes/resultados_intento1/q142-16-2_intento1.png
