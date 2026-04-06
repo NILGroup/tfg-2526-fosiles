@@ -22,6 +22,7 @@ subconjunto_imagenes/
 # Model checkpoints de SAM
 *.pth
 *.pth.1
+*.pt
 
 # Python
 __pycache__/

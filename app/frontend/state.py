@@ -29,6 +29,7 @@ _DEFAULT_STATE = {
     "mask_prompts_positivos": [],
     "mask_prompts_negativos": [],
     "mask_box_clicks": [], # Clicks temporales para definir una caja (máx 2)
+    "mask_box_canvas": None, # Caja dibujada con arrastre en el canvas
     "mask_widget_key": 0, # Clave para forzar actualización de componentes
     "ultimo_click_mascara": None, # Último click/prompt hecho por el usuario
 }

@@ -2,9 +2,15 @@
 de máscaras, incluyendo manejo de clics y sincronización con el estado."""
 
 from streamlit_image_coordinates import streamlit_image_coordinates
+import streamlit.components.v1 as _components
 from PIL import Image, ImageDraw
 import math
+import base64
+import os
 from io import BytesIO
+
+_BBOX_CANVAS_DIR = os.path.join(os.path.dirname(__file__), "bbox_canvas")
+_bbox_canvas_component = _components.declare_component("bbox_canvas", path=_BBOX_CANVAS_DIR)
 
 from app.frontend.rendering import (
     build_viewer_image,
@@ -162,6 +168,27 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
                 st.session_state["mediciones"] = []
                 st.rerun()
 
+def _render_bbox_canvas(st, img_pil: Image.Image, w: int, h: int, canvas_key: str):
+    """Canvas interactivo (declare_component) para dibujar una caja arrastrando el ratón.
+    Devuelve [x1, y1, x2, y2] en coordenadas del visor, o None si no hay caja.
+    """
+    buf = BytesIO()
+    img_pil.save(buf, format="PNG")
+    b64 = base64.b64encode(buf.getvalue()).decode()
+
+    result = _bbox_canvas_component(
+        img_b64=b64,
+        width=w,
+        height=h,
+        key=f"bbox_canvas_{canvas_key}",
+        default=None,
+    )
+
+    if result and len(result) == 4:
+        return [float(v) for v in result]
+    return None
+
+
 def _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indice=None):
     """Llama al backend para generar una máscara y la guarda en el estado.
 
@@ -286,95 +313,70 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
     # Dibuja prompts acumulados en el visor para facilitar edición interactiva
     draw_prompt_points(st, img_visor, ratio_escala)
 
-    # Instrucciones para el usuario
-    contenedor_info.info(
-        """
-        **Modo Máscaras:**
-        1. Selecciona el tipo de prompt: **Positivo**, **Negativo** o **Caja**.
-        2. Haz clic para **acumular** prompts. En modo Caja, haz **dos clics** para definir las esquinas.
-        3. Pulsa **Generar máscara** para predecir a partir de los prompts.
-        4. Las máscaras se miden automáticamente (ancho y alto reales).
-        5. Selecciona una fila de la tabla para visualizar máscaras ya generadas.
-        """
-    )
+    tipo = st.session_state.get("mask_prompt_tipo", "Positivo")
 
-    with contenedor_imagen:
-        # Obtener coordenadas del clic
-        value = streamlit_image_coordinates(
-            img_visor,
-            key=f"mask_canvas_{st.session_state['mask_widget_key']}",
-            use_column_width="always",
+    # Instrucciones para el usuario
+    if tipo == "Caja":
+        contenedor_info.info(
+            """
+            **Modo Máscaras — Caja:**
+            1. Haz clic y arrastra sobre la imagen para dibujar el rectángulo.
+            2. Pulsa **Generar máscara** para segmentar con SAM dentro de la caja.
+            3. Selecciona una fila de la tabla para visualizar máscaras ya generadas.
+            """
+        )
+    else:
+        contenedor_info.info(
+            """
+            **Modo Máscaras:**
+            1. Selecciona el tipo de prompt: **Positivo**, **Negativo** o **Caja**.
+            2. Haz clic para acumular prompts positivos/negativos.
+            3. Pulsa **Generar máscara** para predecir a partir de los prompts.
+            4. Las máscaras se miden automáticamente (ancho y alto reales).
+            5. Selecciona una fila de la tabla para visualizar máscaras ya generadas.
+            """
         )
 
-    # Capturar lógica de clic
-    if value:
-        # Normalizar las coordenadas al sistema del visor interno
-        rendered_w = int(value.get("width", img_visor.width) or img_visor.width)
-        rendered_h = int(value.get("height", img_visor.height) or img_visor.height)
+    with contenedor_imagen:
+        if tipo == "Caja":
+            # Canvas HTML interactivo: click-and-drag para dibujar el rectángulo
+            coords = _render_bbox_canvas(
+                st, img_visor, ancho_visor, alto_visor,
+                canvas_key=str(st.session_state["mask_widget_key"]),
+            )
+            if coords:
+                x1, y1, x2, y2 = coords
+                st.session_state["mask_box_canvas"] = [
+                    x1 / ratio_escala, y1 / ratio_escala,
+                    x2 / ratio_escala, y2 / ratio_escala,
+                ]
+        else:
+            # Visor de clicks para prompts positivos/negativos
+            value = streamlit_image_coordinates(
+                img_visor,
+                key=f"mask_canvas_{st.session_state['mask_widget_key']}",
+                use_column_width="always",
+            )
+            if value:
+                rendered_w = int(value.get("width", img_visor.width) or img_visor.width)
+                rendered_h = int(value.get("height", img_visor.height) or img_visor.height)
+                scale_x = img_visor.width / rendered_w if rendered_w else 1.0
+                scale_y = img_visor.height / rendered_h if rendered_h else 1.0
+                point_visor = (value["x"] * scale_x, value["y"] * scale_y)
 
-        scale_x = img_visor.width / rendered_w if rendered_w else 1.0
-        scale_y = img_visor.height / rendered_h if rendered_h else 1.0
-        point_visor = (value["x"] * scale_x, value["y"] * scale_y)
+                if st.session_state["ultimo_click_mascara"] != point_visor:
+                    st.session_state["ultimo_click_mascara"] = point_visor
+                    point_real = (point_visor[0] / ratio_escala, point_visor[1] / ratio_escala)
+                    if tipo == "Positivo":
+                        st.session_state["mask_prompts_positivos"].append(point_real)
+                    else:
+                        st.session_state["mask_prompts_negativos"].append(point_real)
+                    st.session_state["mask_widget_key"] += 1
+                    st.rerun()
 
-        # Actualiar el último click
-        if st.session_state["ultimo_click_mascara"] != point_visor:
-            st.session_state["ultimo_click_mascara"] = point_visor
-
-            # Convertir a reales
-            point_real = (point_visor[0] / ratio_escala, point_visor[1] / ratio_escala)
-            tipo = st.session_state.get("mask_prompt_tipo", "Positivo")
-
-            if tipo == "Caja":
-                # Si ya hay 2 clicks, guardar la caja en la tabla y reiniciar
-                if len(st.session_state["mask_box_clicks"]) >= 2:
-                    st.session_state["mask_box_clicks"] = []
-                st.session_state["mask_box_clicks"].append(point_real)
-
-                # Con 2 clicks, guardar caja en la tabla con medidas
-                if len(st.session_state["mask_box_clicks"]) == 2:
-                    bc = st.session_state["mask_box_clicks"]
-                    x1, y1 = bc[0]
-                    x2, y2 = bc[1]
-                    box = [min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)]
-                    num = len(st.session_state["mascaras_generadas"]) + 1
-
-                    # Calcular medidas de la caja directamente con px/mm
-                    medidas_caja = None
-                    ratio_px_mm = st.session_state.get("ratio")
-                    if ratio_px_mm and ratio_px_mm > 0:
-                        ancho_px = box[2] - box[0]
-                        alto_px = box[3] - box[1]
-                        medidas_caja = {
-                            "ancho_mm": round(ancho_px / ratio_px_mm, 2),
-                            "alto_mm": round(alto_px / ratio_px_mm, 2),
-                            "linea_ancho": {
-                                "p1": (box[0], (box[1] + box[3]) / 2),
-                                "p2": (box[2], (box[1] + box[3]) / 2),
-                            },
-                            "linea_alto": {
-                                "p1": ((box[0] + box[2]) / 2, box[1]),
-                                "p2": ((box[0] + box[2]) / 2, box[3]),
-                            },
-                        }
-
-                    st.session_state["mascaras_generadas"].append({
-                        "id": num,
-                        "label": f"Caja {num}",
-                        "n_pos": 0,
-                        "n_neg": 0,
-                        "box": box,
-                        "medidas": medidas_caja,
-                        "img": None,
-                        "img_bytes": None,
-                    })
-                    st.session_state["mask_box_clicks"] = []
-                    st.session_state["fuerza_mostrar_indice"] = len(st.session_state["mascaras_generadas"]) - 1
-            elif tipo == "Positivo":
-                st.session_state["mask_prompts_positivos"].append(point_real)
-            else:
-                st.session_state["mask_prompts_negativos"].append(point_real)
-            st.session_state["mask_widget_key"] += 1
-            st.rerun()
+    # DEBUG temporal
+    if tipo == "Caja":
+        st.caption(f"DEBUG coords={locals().get('coords')} | box_canvas={st.session_state.get('mask_box_canvas')}")
 
     # Tabla con las máscaras generadas
     with contenedor_lista_medidas:
@@ -393,15 +395,11 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             if st.button("Generar máscara", type="primary", use_container_width=True):
                 positivos = st.session_state.get("mask_prompts_positivos", [])
                 negativos = st.session_state.get("mask_prompts_negativos", [])
-                box_clicks = st.session_state.get("mask_box_clicks", [])
 
-                box = None
-                if len(box_clicks) >= 2:
-                    x1, y1 = box_clicks[0]
-                    x2, y2 = box_clicks[1]
-                    box = [min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)]
+                # Caja del canvas (modo arrastrar) tiene prioridad
+                box = st.session_state.get("mask_box_canvas")
 
-                # Si no hay box de clicks pendientes, buscar caja sin máscara en la entrada seleccionada
+                # Fallback: caja guardada sin máscara en la entrada seleccionada
                 idx_actualizar = None
                 if box is None and entrada_sel and entrada_sel.get("box") and not entrada_sel.get("img"):
                     box = entrada_sel["box"]
@@ -412,6 +410,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 else:
                     with st.spinner("Generando máscara..."):
                         _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indice=idx_actualizar)
+                    st.session_state["mask_box_canvas"] = None
                     st.rerun()
 
         # Botón para deshacer el último prompt añadido
@@ -438,6 +437,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 st.session_state["mask_prompts_positivos"] = []
                 st.session_state["mask_prompts_negativos"] = []
                 st.session_state["mask_box_clicks"] = []
+                st.session_state["mask_box_canvas"] = None
                 st.session_state["mask_widget_key"] += 1
                 st.rerun()
 

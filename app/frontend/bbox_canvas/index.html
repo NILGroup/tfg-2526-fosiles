@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: transparent; overflow: hidden; }
+    canvas { cursor: crosshair; display: block; max-width: 100%; }
+  </style>
+</head>
+<body>
+<canvas id="bc"></canvas>
+<script>
+(function () {
+  // --- Streamlit component protocol ---
+  function sendValue(value) {
+    window.parent.postMessage(
+      { isStreamlitMessage: true, type: "streamlit:setComponentValue", value: value },
+      "*"
+    );
+  }
+
+  function setFrameHeight(h) {
+    window.parent.postMessage(
+      { isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: h },
+      "*"
+    );
+  }
+
+  function ready() {
+    window.parent.postMessage(
+      { isStreamlitMessage: true, type: "streamlit:componentReady", apiVersion: 1 },
+      "*"
+    );
+  }
+
+  // --- Canvas setup ---
+  const canvas = document.getElementById("bc");
+  const ctx = canvas.getContext("2d");
+  let img = null;
+  let sx = 0, sy = 0, active = false;
+  let lastBox = null;
+
+  function coords(e) {
+    const r = canvas.getBoundingClientRect();
+    return [
+      (e.clientX - r.left) * (canvas.width / r.width),
+      (e.clientY - r.top)  * (canvas.height / r.height),
+    ];
+  }
+
+  function redraw(box) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (img) ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    if (box) {
+      const [bx1, by1, bx2, by2] = box;
+      ctx.fillStyle = "rgba(255,165,0,0.15)";
+      ctx.strokeStyle = "#FFA000";
+      ctx.lineWidth = 2;
+      ctx.fillRect(bx1, by1, bx2 - bx1, by2 - by1);
+      ctx.strokeRect(bx1, by1, bx2 - bx1, by2 - by1);
+    }
+  }
+
+  canvas.addEventListener("mousedown", e => {
+    [sx, sy] = coords(e);
+    active = true;
+    lastBox = null;
+  });
+
+  canvas.addEventListener("mousemove", e => {
+    if (!active) return;
+    const [ex, ey] = coords(e);
+    redraw([Math.min(sx,ex), Math.min(sy,ey), Math.max(sx,ex), Math.max(sy,ey)]);
+  });
+
+  canvas.addEventListener("mouseup", e => {
+    if (!active) return;
+    active = false;
+    const [ex, ey] = coords(e);
+    const x1 = Math.round(Math.min(sx, ex));
+    const y1 = Math.round(Math.min(sy, ey));
+    const x2 = Math.round(Math.max(sx, ex));
+    const y2 = Math.round(Math.max(sy, ey));
+    if (x2 - x1 < 5 || y2 - y1 < 5) return;
+    lastBox = [x1, y1, x2, y2];
+    redraw(lastBox);
+    sendValue([x1, y1, x2, y2]);
+  });
+
+  // --- Receive props from Python ---
+  window.addEventListener("message", function (e) {
+    if (!e.data || e.data.type !== "streamlit:render") return;
+    const args = e.data.args || {};
+
+    const w = args.width  || 600;
+    const h = args.height || 400;
+    const b64 = args.img_b64 || null;
+
+    canvas.width  = w;
+    canvas.height = h;
+    document.body.style.height = h + "px";
+    setFrameHeight(h + 4);
+
+    if (b64) {
+      const image = new Image();
+      image.onload = function () {
+        img = image;
+        redraw(lastBox);
+      };
+      image.src = "data:image/png;base64," + b64;
+    }
+  });
+
+  ready();
+})();
+</script>
+</body>
+</html>
