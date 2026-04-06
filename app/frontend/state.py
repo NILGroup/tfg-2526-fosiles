@@ -3,6 +3,12 @@ inicialización/reinicio de variables compartidas entre modos de la interfaz."""
 
 from copy import deepcopy
 import streamlit as st
+from pathlib import Path
+import re
+import json
+import base64
+from io import BytesIO
+from PIL import Image
 
 
 _DEFAULT_STATE = {
@@ -34,6 +40,10 @@ _DEFAULT_STATE = {
     "ultimo_click_mascara": None, # Último click/prompt hecho por el usuario
 }
 
+# Ruta para guardar las anotaciones (en formato JSON) asociadas a cada imagen procesada
+_ANNOTATIONS_DIR = Path(__file__).resolve().parent.parent / "saves"
+_ANNOTATIONS_DIR.mkdir(parents=True, exist_ok=True)
+
 
 def init_state() -> None:
     """Inicializa el estado de la aplicación con valores predeterminados si no existen."""
@@ -46,3 +56,144 @@ def reset_state() -> None:
     """Reinicia el estado de la aplicación a los valores predeterminados."""
     for key, value in _DEFAULT_STATE.items():
         st.session_state[key] = deepcopy(value)
+
+
+def serializar_estado(session_state) -> dict:
+    """Serializa el estado relevante de la sesión a un dict JSON-compatible."""
+    datos = {}
+
+    # Ratio y escala
+    datos["ratio"] = session_state.get("ratio")
+    datos["escala_ref"] = session_state.get("escala_ref")
+
+    # Bbox del trilobite
+    datos["bbox"] = session_state.get("bbox")
+
+    # Mediciones manuales
+    mediciones = session_state.get("mediciones", [])
+    datos["mediciones"] = [
+        {
+            "p1": list(m["p1"]),
+            "p2": list(m["p2"]),
+            "label": m["label"],
+            "dist_mm": m["dist_mm"],
+        }
+        for m in mediciones
+    ]
+
+    # Máscaras generadas (sin PIL Images, con bytes en base64)
+    mascaras = session_state.get("mascaras_generadas", [])
+    datos["mascaras"] = []
+    for m in mascaras:
+        entrada = {
+            "id": m.get("id"),
+            "label": m.get("label"),
+            "n_pos": m.get("n_pos", 0),
+            "n_neg": m.get("n_neg", 0),
+            "medidas": m.get("medidas"),
+        }
+        if m.get("box"):
+            entrada["box"] = m["box"]
+        if m.get("mask_bytes"):
+            entrada["mask_b64"] = base64.b64encode(m["mask_bytes"]).decode("utf-8")
+        if m.get("img_bytes"):
+            entrada["img_b64"] = base64.b64encode(m["img_bytes"]).decode("utf-8")
+        datos["mascaras"].append(entrada)
+
+    # Máscara del trilobite completo e imagen de regla
+    if session_state.get("mask_trilobite_bytes"):
+        datos["mask_trilobite_b64"] = base64.b64encode(
+            session_state["mask_trilobite_bytes"]
+        ).decode("utf-8")
+    if session_state.get("img_regla_bytes"):
+        datos["img_regla_b64"] = base64.b64encode(
+            session_state["img_regla_bytes"]
+        ).decode("utf-8")
+
+    return datos
+
+
+def deserializar_estado(datos: dict) -> dict:
+    """Convierte un dict JSON en valores listos para restaurar en session_state."""
+    estado = {}
+
+    estado["ratio"] = datos.get("ratio")
+    estado["escala_ref"] = datos.get("escala_ref")
+    estado["bbox"] = datos.get("bbox")
+
+    # Mediciones
+    estado["mediciones"] = [
+        {
+            "p1": tuple(m["p1"]),
+            "p2": tuple(m["p2"]),
+            "label": m["label"],
+            "dist_mm": m["dist_mm"],
+        }
+        for m in datos.get("mediciones", [])
+    ]
+
+    # Máscaras
+    mascaras = []
+    for m in datos.get("mascaras", []):
+        entrada = {
+            "id": m.get("id"),
+            "label": m.get("label"),
+            "n_pos": m.get("n_pos", 0),
+            "n_neg": m.get("n_neg", 0),
+            "medidas": m.get("medidas"),
+        }
+        if m.get("box"):
+            entrada["box"] = m["box"]
+
+        if m.get("img_b64"):
+            img_bytes = base64.b64decode(m["img_b64"])
+            entrada["img_bytes"] = img_bytes
+            entrada["img"] = Image.open(BytesIO(img_bytes)).convert("RGB")
+        else:
+            entrada["img_bytes"] = None
+            entrada["img"] = None
+
+        if m.get("mask_b64"):
+            entrada["mask_bytes"] = base64.b64decode(m["mask_b64"])
+        else:
+            entrada["mask_bytes"] = None
+
+        mascaras.append(entrada)
+    estado["mascaras_generadas"] = mascaras
+
+    # Máscara trilobite e imagen regla
+    if datos.get("mask_trilobite_b64"):
+        estado["mask_trilobite_bytes"] = base64.b64decode(datos["mask_trilobite_b64"])
+    if datos.get("img_regla_b64"):
+        estado["img_regla_bytes"] = base64.b64decode(datos["img_regla_b64"])
+
+    # Imagen de medición (reconstruir desde la primera máscara si existe)
+    if mascaras and mascaras[0].get("img"):
+        estado["img_medicion"] = mascaras[0]["img"]
+
+    return estado
+
+
+def _state_path(nombre_imagen: str) -> Path:
+    """Genera una ruta segura para el archivo de estado asociado a una imagen dada."""
+    nombre_seguro = re.sub(r'[^\w\-.]', '_', nombre_imagen)
+    return _ANNOTATIONS_DIR / (Path(nombre_seguro).stem + ".json")
+
+
+def save_state(nombre_imagen: str, session_state) -> None:
+    """Guarda el estado de la sesión asociado a una imagen en un archivo JSON."""
+    datos = serializar_estado(session_state)
+    datos["nombre_imagen"] = nombre_imagen
+    ruta = _state_path(nombre_imagen)
+    with open(ruta, "w", encoding="utf-8") as f:
+        json.dump(datos, f, ensure_ascii=False, indent=2)
+
+
+def load_state(nombre_imagen: str):
+    """Carga el estado de la sesión asociado a una imagen desde un archivo JSON, o devuelve None si no existe."""
+    ruta = _state_path(nombre_imagen)
+    if not ruta.exists():
+        return None
+    with open(ruta, "r", encoding="utf-8") as f:
+        datos = json.load(f)
+    return deserializar_estado(datos)

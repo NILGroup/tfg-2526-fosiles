@@ -1,8 +1,6 @@
 """Interfaz principal de Streamlit: organiza el flujo de análisis (regla, segmentación
 de trilobite y modos interactivos) y coordina la interacción con el backend."""
 
-import json
-import re
 import sys
 from pathlib import Path
 import streamlit as st
@@ -14,42 +12,10 @@ if str(project_root) not in sys.path:
     sys.path.append(str(project_root))
 
 from app.frontend.config import ANCHO_VISOR
-from app.frontend.api_client import (
-    procesar_regla,
-    segmentar_trilobite,
-    serializar_estado,
-    deserializar_estado,
-)
-from app.frontend.state import init_state, reset_state
+from app.frontend.api_client import procesar_regla, segmentar_trilobite
+from app.frontend.state import init_state, reset_state, serializar_estado, deserializar_estado, save_state, load_state
 from app.frontend.modes import render_medicion_mode, render_mask_mode
 import app.frontend.utils as utils
-
-# --- Persistencia local de anotaciones ---
-ANNOTATIONS_DIR = project_root / "data" / "anotaciones"
-ANNOTATIONS_DIR.mkdir(parents=True, exist_ok=True)
-
-
-def _ruta_anotaciones(nombre_imagen: str) -> Path:
-    nombre_seguro = re.sub(r'[^\w\-.]', '_', nombre_imagen)
-    return ANNOTATIONS_DIR / (Path(nombre_seguro).stem + ".json")
-
-
-def guardar_anotaciones_local(nombre_imagen: str, session_state) -> None:
-    datos = serializar_estado(session_state)
-    datos["nombre_imagen"] = nombre_imagen
-    ruta = _ruta_anotaciones(nombre_imagen)
-    with open(ruta, "w", encoding="utf-8") as f:
-        json.dump(datos, f, ensure_ascii=False, indent=2)
-
-
-def cargar_anotaciones_local(nombre_imagen: str):
-    ruta = _ruta_anotaciones(nombre_imagen)
-    if not ruta.exists():
-        return None
-    with open(ruta, "r", encoding="utf-8") as f:
-        datos = json.load(f)
-    return deserializar_estado(datos)
-
 
 # Configuración general de la página
 utils.config_page(st)
@@ -102,7 +68,7 @@ if image_file:
         st.session_state["img_orig_bytes"] = image_bytes
 
         # Intentar cargar anotaciones previas automáticamente
-        estado_previo = cargar_anotaciones_local(image_file.name)
+        estado_previo = load_state(image_file.name)
         if estado_previo:
             for key, value in estado_previo.items():
                 st.session_state[key] = value
@@ -265,4 +231,4 @@ if image_file:
             )
 
         # --- Autoguardado de anotaciones en disco local ---
-        guardar_anotaciones_local(image_file.name, st.session_state)
+        save_state(image_file.name, st.session_state)

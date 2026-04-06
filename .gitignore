@@ -34,3 +34,4 @@ __pycache__/
 # Resultados de pruebas
 mask_exports/
 resultados_*/
+app/saves/
