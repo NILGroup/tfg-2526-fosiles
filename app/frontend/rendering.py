@@ -270,7 +270,6 @@ def draw_prompt_points(
         y2 = box_clicks[1][1] * ratio_escala
         draw.rectangle([min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)], outline="#FFA000", width=3)
 
-
 def draw_mask_measurements(
     img_visor: Image.Image,
     medidas: dict,
@@ -286,18 +285,28 @@ def draw_mask_measurements(
     if la.get("p1") and la.get("p2"):
         p1 = (la["p1"][0] * ratio_escala, la["p1"][1] * ratio_escala)
         p2 = (la["p2"][0] * ratio_escala, la["p2"][1] * ratio_escala)
+        # Línea
         draw.line([p1, p2], fill="#00FFFF", width=2)
-        # Flechas en los extremos
+        # Puntos
         r = 4
         draw.ellipse([p1[0] - r, p1[1] - r, p1[0] + r, p1[1] + r], fill="#00FFFF")
         draw.ellipse([p2[0] - r, p2[1] - r, p2[0] + r, p2[1] + r], fill="#00FFFF")
-        # Etiqueta
-        mid_x = (p1[0] + p2[0]) / 2
+
+        # Etiqueta en un extremo para no tapar la línea
         label = f"{medidas['ancho_mm']:.2f} mm"
-        bbox = draw.textbbox((mid_x, p1[1] - 16), label, font=font, anchor="ms")
-        pad = 3
-        draw.rectangle((bbox[0] - pad, bbox[1] - pad, bbox[2] + pad, bbox[3] + pad), fill=(0, 0, 0, 200))
-        draw.text((mid_x, p1[1] - 16), label, fill="white", font=font, anchor="ms")
+        x_extremo = min(p1[0], p2[0])
+        y_base = p1[1]
+        x_label = x_extremo - 75
+        y_label = y_base - 12
+        bbox_preview = draw.textbbox((x_label, y_label), label, font=font, anchor="ls")
+        if bbox_preview[1] < 0:
+            y_label = y_base + 16
+        if bbox_preview[2] > img_visor.width:
+            x_label = img_visor.width - 6
+        bbox = draw.textbbox((x_label, y_label), label, font=font, anchor="ls")
+        padding = 3
+        draw.rectangle((bbox[0] - padding, bbox[1] - padding, bbox[2] + padding, bbox[3] + padding), fill=(0, 0, 0, 200))
+        draw.text((x_label, y_label), label, fill="white", font=font, anchor="ls")
 
     # Línea de alto (vertical en la columna más alta)
     la2 = medidas.get("linea_alto", {})
@@ -308,13 +317,22 @@ def draw_mask_measurements(
         r = 4
         draw.ellipse([p1[0] - r, p1[1] - r, p1[0] + r, p1[1] + r], fill="#00FFFF")
         draw.ellipse([p2[0] - r, p2[1] - r, p2[0] + r, p2[1] + r], fill="#00FFFF")
-        # Etiqueta
-        mid_y = (p1[1] + p2[1]) / 2
+
+        # Etiqueta en el extremo superior para no tapar la línea
         label = f"{medidas['alto_mm']:.2f} mm"
-        bbox = draw.textbbox((p1[0] + 16, mid_y), label, font=font, anchor="lm")
+        y_extremo = min(p1[1], p2[1])
+        x_base = p1[0]
+        x_label = x_base + 16
+        y_label = y_extremo - 8
+        bbox_preview = draw.textbbox((x_label, y_label), label, font=font, anchor="ls")
+        if bbox_preview[2] > img_visor.width:
+            x_label = x_base - 16
+        if bbox_preview[1] < 0:
+            y_label = y_extremo + 16
+        bbox = draw.textbbox((x_label, y_label), label, font=font, anchor="ls")
         pad = 3
         draw.rectangle((bbox[0] - pad, bbox[1] - pad, bbox[2] + pad, bbox[3] + pad), fill=(0, 0, 0, 200))
-        draw.text((p1[0] + 16, mid_y), label, fill="white", font=font, anchor="lm")
+        draw.text((x_label, y_label), label, fill="white", font=font, anchor="ls")
 
 def build_viewer_image(
     original: Image.Image,

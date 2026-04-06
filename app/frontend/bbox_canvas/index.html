@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { background: transparent; overflow: hidden; }
-    canvas { cursor: crosshair; display: block; max-width: 100%; }
+    body { background: transparent; overflow: hidden; margin: 0; padding: 0; }
+    canvas { cursor: crosshair; display: block; width: 100%; height: auto; }
   </style>
 </head>
 <body>
@@ -34,6 +34,15 @@
     );
   }
 
+  // Monitor resize to properly adjust iframe height when canvas scales via CSS
+  new ResizeObserver((entries) => {
+    for (let entry of entries) {
+      if (entry.contentRect.height > 0) {
+        setFrameHeight(entry.contentRect.height);
+      }
+    }
+  }).observe(document.body); 
+
   // --- Canvas setup ---
   const canvas = document.getElementById("bc");
   const ctx = canvas.getContext("2d");
@@ -51,7 +60,9 @@
 
   function redraw(box) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (img) ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    if (img) {
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    }
     if (box) {
       const [bx1, by1, bx2, by2] = box;
       ctx.fillStyle = "rgba(255,165,0,0.15)";
@@ -99,14 +110,14 @@
 
     canvas.width  = w;
     canvas.height = h;
-    document.body.style.height = h + "px";
-    setFrameHeight(h + 4);
 
     if (b64) {
       const image = new Image();
       image.onload = function () {
         img = image;
-        redraw(lastBox);
+        // La imagen ya trae la caja dibujada (opcionalmente) por lo que no hace falta mantener lastBox si viene un nuevo frame
+        lastBox = null;
+        redraw(null);
       };
       image.src = "data:image/png;base64," + b64;
     }
