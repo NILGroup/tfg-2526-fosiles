@@ -124,13 +124,12 @@ class BackendServices:
 
         try:
             if box and not positivos and not negativos:
-                # Segmentación solo por caja
+                # Segmentación solo por caja: usar máscara con mayor score de SAM
                 _, masks_pred, input_box, scores = self.segmentador.segmentar_por_caja(
                     img, box=box
                 )
-                mask, _ = self.segmentador.seleccionar_mejor_mascara_ponderada(
-                    masks_pred, scores, input_box
-                )
+                best_idx = int(np.argmax(scores))
+                mask = masks_pred[best_idx]
             else:
                 _, mask, _ = self.segmentador.segmentar_por_prompts(
                     img,

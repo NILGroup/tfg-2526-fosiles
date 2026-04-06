@@ -106,6 +106,19 @@ if image_file:
         if estado_previo:
             for key, value in estado_previo.items():
                 st.session_state[key] = value
+            # Reconstruir img_medicion si no se pudo restaurar desde las máscaras
+            if st.session_state.get("img_medicion") is None and st.session_state.get("mask_trilobite_bytes"):
+                from io import BytesIO
+                import numpy as np
+                img_orig = Image.open(BytesIO(image_bytes)).convert("RGB")
+                mask = Image.open(BytesIO(st.session_state["mask_trilobite_bytes"])).convert("L")
+                img_np = np.array(img_orig)
+                mask_np = np.array(mask)
+                overlay = img_np.copy()
+                overlay[mask_np > 0] = (
+                    overlay[mask_np > 0] * 0.6 + np.array([0, 255, 0]) * 0.4
+                ).astype(np.uint8)
+                st.session_state["img_medicion"] = Image.fromarray(overlay)
             st.session_state["step"] = 2
             st.rerun()
 
