@@ -54,7 +54,7 @@ class TrilobiteSegmenter:
     Clase para la segmentación de fósiles de trilobites utilizando Segment Anything Model (SAM).
     """
 
-    def __init__(self, checkpoint_path="models/sam_vit_h_4b8939.pth", model_type="vit_h", device=None, shared_model=None):
+    def __init__(self, checkpoint_path="../../models/sam_vit_h_4b8939.pth", model_type="vit_h", device=None, shared_model=None):
         """
         Inicializa el segmentador.
 
