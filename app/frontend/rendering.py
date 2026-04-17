@@ -5,6 +5,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from PIL import Image, ImageDraw, ImageFont
 
 MARGIN_ESCALA_REF = 24
+MEASUREMENTS_COLOR = "#00FFFF"
+ARROW_COLOR = "#FF3030"
 
 # ----------------------------
 # ---- FUNCIONES PRIVADAS ----
@@ -27,11 +29,11 @@ def _draw_measurements(
         p1 = (m["p1"][0] * ratio_escala, m["p1"][1] * ratio_escala)
         p2 = (m["p2"][0] * ratio_escala, m["p2"][1] * ratio_escala)
         # Línea
-        draw.line([p1, p2], fill="#00FFFF", width=3)
+        draw.line([p1, p2], fill=MEASUREMENTS_COLOR, width=3)
         # Puntos
         r = 4
-        draw.ellipse([p1[0] - r, p1[1] - r, p1[0] + r, p1[1] + r], fill="#00FFFF")
-        draw.ellipse([p2[0] - r, p2[1] - r, p2[0] + r, p2[1] + r], fill="#00FFFF")
+        draw.ellipse([p1[0] - r, p1[1] - r, p1[0] + r, p1[1] + r], fill=MEASUREMENTS_COLOR)
+        draw.ellipse([p2[0] - r, p2[1] - r, p2[0] + r, p2[1] + r], fill=MEASUREMENTS_COLOR)
         
         # Rectángulo de fondo para el texto
         bbox = draw.textbbox((p1[0], p1[1] - 20), f"{m['label']}", font=font, anchor="ms")
@@ -66,56 +68,63 @@ def _draw_temp_clicks(img_rgb: Image.Image, clicks_temp: List[Tuple[int, int]]) 
     if len(clicks_temp) == 2:
         draw_temp.line([clicks_temp[0], clicks_temp[1]], fill="red", width=2)
 
-def _draw_scale_generic(
-    img_rgb: Image.Image,
-    ratio_px_mm: Optional[float],
-    ratio_escala: float,
+def _draw_double_arrow(
+    draw: ImageDraw.ImageDraw,
+    p1: Tuple[int, int],
+    p2: Tuple[int, int],
+    orientation: str,
 ) -> None:
-    """
-    Dibuja una escala genérica de 1 mm en la esquina inferior izquierda de la imagen.
-    Se utiliza como alternativa cuando no se dispone de la ubicación exacta de las marcas
-    de la regla, pero sí se conoce el ratio píxel/milímetro.
+    """Dibuja una flecha de doble punta entre dos puntos p1 y p2 (dos marcas consecutivas de la regla)."""
+    base_head_len = 12
+    base_head_half = 8
+    base_line_width = 8
+    min_body_len = 6
 
-    Args:
-        img_rgb: Imagen PIL donde se dibujará la escala.
-        ratio_px_mm: Relación de píxeles por milímetro de la imagen original.
-        ratio_escala: Factor de escalado entre la imagen original y la del visor.
-    """
-    if not ratio_px_mm or ratio_px_mm <= 0:
-        return
+    if orientation == "horizontal":
+        span = abs(p2[0] - p1[0])
+    else:
+        span = abs(p2[1] - p1[1])
 
-    # Calcular cuántos píxeles en el visor representan 1 mm real
-    px_1mm = max(int(round(ratio_px_mm * ratio_escala)), 1)
-    draw = ImageDraw.Draw(img_rgb)
-    font = ImageFont.load_default(size=16)
+    # Mantiene el estilo por defecto y solo reescala cuando el espacio es muy pequeño.
+    required_span = 2 * base_head_len + min_body_len
+    if span < required_span:
+        scale = max(span / required_span, 0.35)
+        head_len = max(2, int(round(base_head_len * scale)))
+        head_half = max(2, int(round(base_head_half * scale)))
+        line_width = max(2, int(round(base_line_width * scale)))
 
-    # Configuración de márgenes y posición (esquina inferior izquierda por defecto)
-    x1 = MARGIN_ESCALA_REF
-    x2 = x1 + px_1mm
-    max_x = img_rgb.width - MARGIN_ESCALA_REF
-    if x2 > max_x:
-        x1 = max_x - px_1mm
-        x2 = max_x
-    if x1 < MARGIN_ESCALA_REF:
-        return
+        # Garantiza que quede al menos un pequeño cuerpo entre puntas.
+        max_head_len = max((span - 2) // 2, 2)
+        head_len = min(head_len, max_head_len)
+    else:
+        head_len = base_head_len
+        head_half = base_head_half
+        line_width = base_line_width
 
-    y_bottom = img_rgb.height - MARGIN_ESCALA_REF
-    y_top = max(MARGIN_ESCALA_REF, y_bottom - 48)
+    if orientation == "horizontal":
+        # Se dibujan 2 triángulos en los extremos apuntando a izquierda y derecha
+        x1, y = p1
+        x2, _ = p2
+        # El cuerpo llega justo hasta el inicio de cada triángulo
+        body_start = (x1 + head_len, y)
+        body_end = (x2 - head_len, y)
+        left_head = [(x1, y), (x1 + head_len, y - head_half), (x1 + head_len, y + head_half)]
+        right_head = [(x2, y), (x2 - head_len, y - head_half), (x2 - head_len, y + head_half)]
+    else: # vertical
+        # Se dibujan 2 triángulos arriba y abajo
+        x, y1 = p1
+        _, y2 = p2
+        # El cuerpo llega justo hasta el inicio de cada triángulo
+        body_start = (x, y1 + head_len)
+        body_end = (x, y2 - head_len)
+        left_head = [(x, y1), (x - head_half, y1 + head_len), (x + head_half, y1 + head_len)]
+        right_head = [(x, y2), (x - head_half, y2 - head_len), (x + head_half, y2 - head_len)]
 
-    # Líneas de referencia blancas con borde negro
-    draw.line([(x1, y_top), (x1, y_bottom)], fill="black", width=5)
-    draw.line([(x2, y_top), (x2, y_bottom)], fill="black", width=5)
-    draw.line([(x1, y_top), (x1, y_bottom)], fill="white", width=3)
-    draw.line([(x2, y_top), (x2, y_bottom)], fill="white", width=3)
+    # Trazo del cuerpo de la flecha (sin superponerse a las puntas)
+    draw.line([body_start, body_end], fill=ARROW_COLOR, width=line_width)
 
-    # Etiqueta de texto "1 mm" con fondo negro para legibilidad
-    label = "1 mm"
-    text_x = (x1 + x2) / 2
-    text_y = y_top - 10
-    bbox = draw.textbbox((text_x, text_y), label, font=font, anchor="ms")
-    pad = 3
-    draw.rectangle((bbox[0] - pad, bbox[1] - pad, bbox[2] + pad, bbox[3] + pad), fill="black")
-    draw.text((text_x, text_y), label, fill="white", font=font, anchor="ms")
+    for tri in (left_head, right_head):
+        draw.polygon(tri, fill=ARROW_COLOR)
 
 def _draw_scale_from_marks(
     img_rgb: Image.Image,
@@ -153,9 +162,10 @@ def _draw_scale_from_marks(
     draw = ImageDraw.Draw(img_rgb)
     font = ImageFont.load_default(size=16)
 
-    # Caso Regla Horizontal: Dibuja dos líneas verticales que delimitan 1mm
+    # Caso Regla Horizontal: dibuja una flecha entre dos marcas consecutivas (1 mm)
     if orientation == "horizontal" \
     and "x" in mark_1 and "x" in mark_2 and y_min is not None and y_max is not None:
+        # Conversión de coordenadas reales a coordenadas del visor
         x1 = int(round(mark_1["x"] * ratio_escala))
         x2 = int(round(mark_2["x"] * ratio_escala))
         y1 = int(round(y_min * ratio_escala))
@@ -169,20 +179,18 @@ def _draw_scale_from_marks(
         y1 = max(0, min(img_rgb.height - 1, y1))
         y2 = max(0, min(img_rgb.height - 1, y2))
 
-        # Líneas de referencia blancas con borde negro
-        draw.line([(x1, y1), (x1, y2)], fill="black", width=5)
-        draw.line([(x2, y1), (x2, y2)], fill="black", width=5)
-        draw.line([(x1, y1), (x1, y2)], fill="white", width=3)
-        draw.line([(x2, y1), (x2, y2)], fill="white", width=3)
+        # Se dibuja la flecha de doble punta entre las dos marcas
+        y_arrow = int(round((y1 + y2) / 2))
+        _draw_double_arrow(draw, (x1, y_arrow), (x2, y_arrow), "horizontal")
 
         text_x = (x1 + x2) / 2
-        # Arriba si cabe, abajo si no
-        if y1 - 24 >= 12:
-            text_y = y1 - 12
+        # Arriba si cabe, abajo si no, pero cerca de la flecha
+        if y_arrow - 18 >= 14: # 18 es la altura del texto + margen, 14 es el margen mínimo desde el borde
+            text_y = y_arrow - 14
         else:
-            text_y = y2 + 16
+            text_y = y_arrow + 14
 
-    # Caso Regla Vertical: Dibuja dos líneas horizontales que delimitan 1mm
+    # Caso Regla Vertical: dibuja una flecha entre dos marcas consecutivas (1 mm)
     elif orientation == "vertical" \
     and "y" in mark_1 and "y" in mark_2 and x_min is not None and x_max is not None:
         y1 = int(round(mark_1["y"] * ratio_escala))
@@ -197,19 +205,17 @@ def _draw_scale_from_marks(
         y1 = max(0, min(img_rgb.height - 1, y1))
         y2 = max(0, min(img_rgb.height - 1, y2))
 
-        draw.line([(x1, y1), (x2, y1)], fill="black", width=5)
-        draw.line([(x1, y2), (x2, y2)], fill="black", width=5)
-        draw.line([(x1, y1), (x2, y1)], fill="white", width=3)
-        draw.line([(x1, y2), (x2, y2)], fill="white", width=3)
+        x_arrow = int(round((x1 + x2) / 2))
+        _draw_double_arrow(draw, (x_arrow, y1), (x_arrow, y2), "vertical")
 
         text_y = (y1 + y2) / 2
-        # Izquierda si cabe, derecha si no, centro como último recurso
-        if x1 - 40 >= 0:
-            text_x = x1 - 30
-        elif x2 + 40 < img_rgb.width:
-            text_x = x2 + 30
+        # Izquierda si cabe, derecha si no, manteniendo la etiqueta cerca de la flecha
+        if x_arrow - 24 >= 0:
+            text_x = x_arrow - 34
+        elif x_arrow + 24 < img_rgb.width:
+            text_x = x_arrow + 34
         else:
-            text_x = (x1 + x2) / 2
+            text_x = x_arrow
     else:
         return False
 
@@ -233,8 +239,7 @@ def draw_scale(
     ratio_escala: float,
 ) -> None:
     """Dibuja la escala de referencia (1 mm) sobre la imagen del visor."""
-    if not _draw_scale_from_marks(img_rgb, escala_ref, ratio_escala):
-        _draw_scale_generic(img_rgb, ratio_px_mm, ratio_escala)
+    _draw_scale_from_marks(img_rgb, escala_ref, ratio_escala)
 
 def draw_prompt_points(
     st,
@@ -357,8 +362,7 @@ def build_viewer_image(
     # Dibuja los clicks temporales sobre la imagen
     _draw_temp_clicks(img_visor, clicks_temp)
     
-    # Si no se ha dibujado la escala de referencia, se dibuja
-    if not _draw_scale_from_marks(img_visor, escala_ref, ratio_escala):
-        _draw_scale_generic(img_visor, ratio_px_mm, ratio_escala)
+    # Solo se dibuja la escala si hay marcas detectadas en la regla.
+    _draw_scale_from_marks(img_visor, escala_ref, ratio_escala)
 
     return img_visor, ratio_escala, alto_visor

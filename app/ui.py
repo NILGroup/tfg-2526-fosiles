@@ -64,6 +64,7 @@ if image_file:
     # Si cambia la imagen subida, se reinicia el estado para evitar mezclar resultados.
     if st.session_state.get("uploaded_file_sig") != upload_sig:
         reset_state()
+        st.session_state.pop("analysis_feedback_once", None)
         st.session_state["uploaded_file_sig"] = upload_sig
         st.session_state["img_orig_bytes"] = image_bytes
 
@@ -108,16 +109,26 @@ if image_file:
         st.session_state["mask_prompts_negativos"] = []
         st.session_state["mask_box_clicks"] = []
         st.session_state["ultimo_click_mascara"] = None
+        st.session_state.pop("analysis_feedback_once", None)
         if "mask_table_selection" in st.session_state:
             del st.session_state["mask_table_selection"]
 
+        barra_progreso = contenedor_info.progress(
+            0,
+            text="Preparando análisis...",
+        )
+
         try:
             # --- PASO 1: Procesar la regla y calibrar ---
-            with contenedor_info.spinner("Detectando regla y calibrando..."):
-                # Llamada al backend para procesar la regla y obtener el ratio px/mm
-                result_regla = procesar_regla(image_file)
+            barra_progreso.progress(
+                20,
+                text="Paso 1/2: detectando regla y calibrando escala...",
+            )
+            # Llamada al backend para procesar la regla y obtener el ratio px/mm
+            result_regla = procesar_regla(image_file)
 
             if result_regla.get("error"):
+                barra_progreso.empty()
                 st.error(result_regla["error"])
             else:
                 # Almacenar resultados de la regla en el estado
@@ -125,26 +136,25 @@ if image_file:
                 st.session_state["escala_ref"] = result_regla.get("escala_ref")
                 st.session_state["img_regla_bytes"] = result_regla["img_bytes"]
 
-                # Mostrar resultado intermedio: máscara de regla sobre imagen original
-                contenedor_imagen.image(
-                    result_regla["img"],
-                    caption="Paso 1: Regla detectada",
-                    width="stretch",
-                )
-                contenedor_info.success(
-                    f"Análisis completado. Ratio: {result_regla['ratio']:.2f} px/mm"
+                barra_progreso.progress(
+                    55,
+                    text=f"Paso 1/2 completado: escala calibrada ({result_regla['ratio']:.2f} px/mm)",
                 )
 
                 # --- PASO 2: Segmentar el trilobite ---
-                with contenedor_info.spinner("Segmentando trilobite y calculando medidas..."):
-                    # Llamada al backend para segmentar el trilobite y calcular ancho y alto automáticamente
-                    result_trilo = segmentar_trilobite(
-                        image_file,
-                        st.session_state["img_orig_bytes"],
-                        st.session_state["ratio"],
-                    )
+                barra_progreso.progress(
+                    70,
+                    text="Paso 2/2: segmentando trilobite y calculando medidas...",
+                )
+                # Llamada al backend para segmentar el trilobite y calcular ancho y alto automáticamente
+                result_trilo = segmentar_trilobite(
+                    image_file,
+                    st.session_state["img_orig_bytes"],
+                    st.session_state["ratio"],
+                )
 
                 if result_trilo.get("error"):
+                    barra_progreso.empty()
                     st.error(result_trilo["error"])
                 else:
                     # Almacenar resultados de la segmentación en el estado
@@ -198,12 +208,26 @@ if image_file:
                         }
                     ]
 
+                    barra_progreso.progress(
+                        100,
+                        text="Análisis completado. Cargando modo interactivo...",
+                    )
+                    st.session_state["analysis_feedback_once"] = (
+                        "Análisis completado: escala calibrada y medidas iniciales "
+                        "(alto y ancho) calculadas automáticamente."
+                    )
+
                     st.rerun()
         except Exception as exc:
+            barra_progreso.empty()
             st.error(f"Error de conexión: {exc}")
 
 # --- PASO 3: Modos interactivos ---
     if st.session_state["step"] == 2:
+        if st.session_state.get("analysis_feedback_once"):
+            contenedor_info.success(st.session_state["analysis_feedback_once"])
+            del st.session_state["analysis_feedback_once"]
+
         with contenedor_controles_modo:
             st.radio(
                 "Modo interactivo",
