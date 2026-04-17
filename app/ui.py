@@ -34,7 +34,32 @@ with col_izq:
 # --- Columna derecha: panel lateral ---
 with col_der:
     # Título del panel lateral
-    st.subheader("Controles")
+    #st.subheader("Controles")
+
+    # Contenedor para mensaje de bienvenida
+    contenedor_inicial = st.empty()
+    if st.session_state["step"] == 0:
+        with contenedor_inicial.container():
+            st.info(
+                """
+                **Bienvenido/a.** Esta aplicación está diseñada para apoyar el trabajo de **morfometría en fósiles**.
+
+                Permite medir el trilobite de forma automática a partir de una foto que incluya una regla visible.
+                Además, incluye herramientas interactivas para ajustar manualmente las mediciones o segmentar regiones 
+                anatómicas específicas, con el objetivo de obtener datos reproducibles y de alta calidad, además de ahorrar esfuerzo manual.
+                """
+            )
+
+            with st.expander("Guía rápida para empezar", expanded=False):
+                st.markdown(
+                    """
+                    1. Sube una imagen del ejemplar que incluya una **regla visible**.
+                    2. Pulsa el botón **Analizar imagen** para calibrar automáticamente la escala (px/mm).
+                    3. Interactúa con la imagen:
+                        - **Modo Medición**: medir distancias puntuales y etiquetarlas.
+                        - **Modo Máscaras**: segmentar regiones anatómicas y obtener ancho/alto automáticos.
+                    """
+                )
 
     # Sección para subir la imagen
     image_file = st.file_uploader("Sube una foto", type=["jpg", "png"])

@@ -38,14 +38,23 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
     )
 
     # Instrucciones para el usuario
-    contenedor_info.info(
-        """
-        **Modo Medición:**
-        1. Haz clic en **dos puntos** de la imagen para medir la distancia entre ellos.
-        2. En la tabla, haz **doble clic** en la etiqueta para editarla.
-        3. Para **borrar** una medida, selecciona la fila con el botón situado a su izquierda y haz clic en la papelera.
-        """
-    )
+    with contenedor_info.container():
+        st.info(
+            """
+            Selecciona **dos puntos** sobre la imagen para registrar una distancia real en milímetros.
+            Cada medida queda guardada en la tabla con una etiqueta editable.
+            """
+        )
+        with st.expander("Ver guía detallada", expanded=False):
+            st.markdown(
+                """
+                1. Haz clic en el **primer punto anatómico**.
+                2. Haz clic en el **segundo punto anatómico** para completar la medida.
+                3. La distancia se calcula automáticamente en **mm** usando la escala calibrada.
+                4. En la tabla puedes **renombrar** cada medida para dejar trazabilidad (ej.: ancho glabela, largo tórax).
+                5. Usa el botón **Borrar todas** para reiniciar todas las mediciones del ejemplar actual.
+                """
+            )
 
     with contenedor_imagen:
         # Obtener coordenadas del clic
@@ -336,26 +345,37 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
     tipo = st.session_state.get("mask_prompt_tipo", "Positivo")
 
     # Instrucciones para el usuario
-    if tipo == "Caja":
-        contenedor_info.info(
-            """
-            **Modo Máscaras — Caja:**
-            1. Haz clic y arrastra sobre la imagen para dibujar el rectángulo.
-            2. Pulsa **Generar máscara** para segmentar con SAM dentro de la caja.
-            3. Selecciona una fila de la tabla para visualizar máscaras ya generadas.
-            """
-        )
-    else:
-        contenedor_info.info(
-            """
-            **Modo Máscaras:**
-            1. Selecciona el tipo de prompt: **Positivo**, **Negativo** o **Caja**.
-            2. Haz clic para acumular prompts.
-            3. Pulsa **Generar máscara** para predecir a partir de los prompts.
-            4. Las máscaras se miden automáticamente (ancho y alto reales).
-            5. Selecciona una fila de la tabla para visualizar esa máscara en el visor.
-            """
-        )
+    with contenedor_info.container():
+        if tipo == "Caja":
+            st.info(
+                """
+                **Caja (delimitación rápida):**
+                Arrastra una caja sobre la región de interés y pulsa **Generar máscara**.
+                Es el flujo más directo para segmentar una estructura concreta.
+                """
+            )
+        else:
+            st.info(
+                """
+                **Refinamiento por prompts:**
+                Usa puntos **positivos** para incluir y **negativos** para excluir zonas.
+                Después pulsa el botón **Generar máscara** para obtener segmentación y medidas automáticas.
+                """
+            )
+
+        with st.expander("Ver guía detallada", expanded=False):
+            st.markdown(
+                """
+                1. Elige el tipo de prompt:
+                    - **Positivo**: zonas que pertenecen a la estructura.
+                    - **Negativo**: zonas que deben excluirse.
+                    - **Caja**: delimitación rectangular inicial.
+                2. Añade prompts sobre la imagen según el tipo seleccionado.
+                3. Pulsa el botón **Generar máscara** para ejecutar la segmentación.
+                4. Revisa en la tabla cada resultado con su **ancho** y **alto** en mm.
+                5. Selecciona filas para comparar resultados, y usa el botón **Deshacer último** o **Limpiar prompts** cuando necesites corregir.
+                """
+            )
 
     with contenedor_imagen:
         if tipo == "Caja":
@@ -404,10 +424,6 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                         st.session_state["mask_prompts_negativos"].append(point_real)
                     st.session_state["mask_widget_key"] += 1
                     st.rerun()
-
-    # DEBUG temporal
-    if tipo == "Caja":
-        st.caption(f"DEBUG coords={locals().get('coords')} | box_canvas={st.session_state.get('mask_box_canvas')}")
 
     # Tabla con las máscaras generadas
     with contenedor_lista_medidas:
