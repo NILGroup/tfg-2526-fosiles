@@ -8,6 +8,8 @@ import math
 import base64
 import os
 from io import BytesIO
+import numpy as np
+import pandas as pd
 
 from app.frontend.rendering import (
     build_viewer_image,
@@ -270,42 +272,57 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
     # Recuperar selección activa (si existe) antes de dibujar la imagen
     if st.session_state.get("fuerza_mostrar_indice") is not None:
-        st.session_state["mask_selected_indice"] = st.session_state["fuerza_mostrar_indice"]
+        st.session_state["mask_selected_indices"] = [st.session_state["fuerza_mostrar_indice"]]
         del st.session_state["fuerza_mostrar_indice"]
 
-    table_key = f"mask_table_selection_{st.session_state['mask_table_widget_key']}"
-    selection_state = st.session_state.get(table_key)
-    if isinstance(selection_state, dict) and "selection" in selection_state:
-        rows = selection_state["selection"].get("rows", [])
-        if rows:
-            st.session_state["mask_selected_indice"] = rows[0]
-        else:
-            st.session_state["mask_selected_indice"] = -1 # Ninguna fila seleccionada
-
-    seleccion_indice = st.session_state.get("mask_selected_indice", -1)
-    if st.session_state.get("mascaras_generadas"):
-        if not (0 <= seleccion_indice < len(st.session_state["mascaras_generadas"])):
-            seleccion_indice = -1
-            st.session_state["mask_selected_indice"] = -1
-    else:
-        seleccion_indice = -1
-        st.session_state["mask_selected_indice"] = -1
+    n_mascaras = len(st.session_state.get("mascaras_generadas", []))
+    selected_indices = [
+        i for i in st.session_state.get("mask_selected_indices", [])
+        if 0 <= i < n_mascaras
+    ]
+    st.session_state["mask_selected_indices"] = selected_indices
+    # Índice único para operaciones que requieren una sola selección
+    seleccion_indice = selected_indices[0] if len(selected_indices) == 1 else -1
 
     # Elegir qué imagen usar como base según la selección
-    entrada_sel = None
-    if seleccion_indice >= 0 and st.session_state.get("mascaras_generadas"):
-        entrada_sel = st.session_state["mascaras_generadas"][seleccion_indice]
+    mascaras_generadas = st.session_state.get("mascaras_generadas", [])
+    entrada_sel = mascaras_generadas[seleccion_indice] if seleccion_indice >= 0 else None
 
-    if entrada_sel and entrada_sel.get("img"):
-        # Coger la imagen de la máscara seleccionada en la tabla
-        base_img = entrada_sel["img"].convert("RGB")
-    else:
-        # Si no hay ninguna seleccionada (o la lista está vacía), usar la imagen original
-        img_orig_bytes = st.session_state.get("img_orig_bytes")
+    img_orig_bytes = st.session_state.get("img_orig_bytes")
+    def _get_orig_rgb():
         if img_orig_bytes:
-            base_img = Image.open(BytesIO(img_orig_bytes)).convert("RGB")
-        else:
-            base_img = Image.open(image_file).convert("RGB")
+            return Image.open(BytesIO(img_orig_bytes)).convert("RGB")
+        return Image.open(image_file).convert("RGB")
+
+    _OVERLAY_COLORS = [
+        (255, 80,  80,  120),
+        (80,  200, 80,  120),
+        (80,  120, 255, 120),
+        (255, 200, 0,   120),
+        (200, 80,  200, 120),
+        (0,   200, 200, 120),
+    ]
+
+    if len(selected_indices) == 0:
+        base_img = _get_orig_rgb()
+    elif len(selected_indices) == 1:
+        e = mascaras_generadas[selected_indices[0]]
+        base_img = e["img"].convert("RGB") if e.get("img") else _get_orig_rgb()
+    else:
+        # Superponer cada máscara seleccionada con un color distinto
+        base_img = _get_orig_rgb().convert("RGBA")
+        for ci, idx in enumerate(selected_indices):
+            e = mascaras_generadas[idx]
+            mask_bytes = e.get("mask_bytes")
+            if not mask_bytes:
+                continue
+            mask_arr = np.array(Image.open(BytesIO(mask_bytes)).convert("L"))
+            r, g, b, a_val = _OVERLAY_COLORS[ci % len(_OVERLAY_COLORS)]
+            overlay = Image.new("RGBA", base_img.size, (r, g, b, 0))
+            alpha_arr = (mask_arr > 127).astype(np.uint8) * a_val
+            overlay.putalpha(Image.fromarray(alpha_arr, "L"))
+            base_img = Image.alpha_composite(base_img, overlay)
+        base_img = base_img.convert("RGB")
         
     w_original, h_original = base_img.size
     ratio_escala = ancho_visor / w_original
@@ -490,40 +507,62 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
         # Mostrar tabla de máscaras/cajas generadas
         if st.session_state.get("mascaras_generadas"):
-            data_for_table = []
-            for m in st.session_state["mascaras_generadas"]:
-                tiene_mascara = m.get("img") is not None
-                row = {
-                    "ID": m["id"],
-                    "Etiqueta": m["label"],
-                    #"Tipo": "Máscara" if tiene_mascara else "Caja",
-                }
-                medidas = m.get("medidas")
-                if medidas:
-                    row["Ancho (mm)"] = medidas.get("ancho_mm", "")
-                    row["Alto (mm)"] = medidas.get("alto_mm", "")
-                else:
-                    row["Ancho (mm)"] = ""
-                    row["Alto (mm)"] = ""
-                data_for_table.append(row)
+            col_sel_all, col_desel_all = st.columns(2)
+            with col_sel_all:
+                if st.button("☑ Seleccionar todas", use_container_width=True):
+                    n = len(st.session_state["mascaras_generadas"])
+                    st.session_state["mask_selected_indices"] = list(range(n))
+                    st.rerun()
+            with col_desel_all:
+                if st.button("☐ Deseleccionar", use_container_width=True, disabled=len(selected_indices) == 0):
+                    st.session_state["mask_selected_indices"] = []
+                    st.rerun()
 
-            # Tabla de selección (fila única)
-            st.dataframe(
-                data_for_table,
-                hide_index=True,
-                on_select="rerun",
-                selection_mode="single-row",
-                key=table_key,
-                column_config={
-                    "ID": None,
-                },
+            # Construir datos para el editor con columna checkbox de selección.
+            # La key cambia con la selección para evitar que deltas antiguos del
+            # data_editor sobreescriban el estado programático (p.ej. "Seleccionar todas").
+            sel_set = set(selected_indices)
+            rows_data = []
+            for i, m in enumerate(st.session_state["mascaras_generadas"]):
+                medidas = m.get("medidas") or {}
+                rows_data.append({
+                    "✓": i in sel_set,
+                    "Etiqueta": m["label"],
+                    "Ancho (mm)": medidas.get("ancho_mm", "") or "",
+                    "Alto (mm)": medidas.get("alto_mm", "") or "",
+                })
+
+            editor_key = (
+                f"mask_data_editor"
+                f"_{st.session_state['mask_table_widget_key']}"
+                f"_{tuple(sorted(selected_indices))}"
             )
+            edited_df = st.data_editor(
+                pd.DataFrame(rows_data),
+                hide_index=True,
+                key=editor_key,
+                column_config={
+                    "✓": st.column_config.CheckboxColumn("✓", default=False, width="small"),
+                    "Etiqueta": st.column_config.TextColumn("Etiqueta", disabled=True),
+                    "Ancho (mm)": st.column_config.TextColumn("Ancho (mm)", disabled=True),
+                    "Alto (mm)": st.column_config.TextColumn("Alto (mm)", disabled=True),
+                },
+                use_container_width=True,
+            )
+
+            # Sincronizar checkboxes → session state y redibujar la imagen
+            new_selected = [i for i, v in enumerate(edited_df["✓"]) if v]
+            if sorted(new_selected) != sorted(selected_indices):
+                st.session_state["mask_selected_indices"] = new_selected
+                st.rerun()
 
             col_d, col_e, col_f = st.columns(3)
 
-            selected_idx = st.session_state.get("mask_selected_indice", -1)
-            if 0 <= selected_idx < len(st.session_state["mascaras_generadas"]):
-                selected_mask = st.session_state["mascaras_generadas"][selected_idx]
+            n_sel = len(selected_indices)
+
+            # Editar etiqueta solo cuando hay exactamente una máscara seleccionada
+            if n_sel == 1:
+                selected_mask = st.session_state["mascaras_generadas"][selected_indices[0]]
                 with col_d:
                     nueva_etiqueta = st.text_input(
                         label="Editar etiqueta",
@@ -536,22 +575,19 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                         selected_mask["label"] = nueva_etiqueta.strip()
                         st.rerun()
 
-            # Botón para borrar solo la fila seleccionada
+            # Botón para borrar las seleccionadas
             with col_e:
-                puede_borrar = 0 <= selected_idx < len(st.session_state["mascaras_generadas"])
+                label_borrar = f"Borrar seleccionadas ({n_sel})" if n_sel > 1 else "Borrar seleccionada"
                 if st.button(
-                    "Borrar seleccionada",
+                    label_borrar,
                     key="btn_borrar_mascara_seleccionada",
                     use_container_width=True,
-                    disabled=not puede_borrar,
+                    disabled=n_sel == 0,
                 ):
-                    st.session_state["mascaras_generadas"].pop(selected_idx)
-                    if st.session_state["mascaras_generadas"]:
-                        nuevo_idx = min(selected_idx, len(st.session_state["mascaras_generadas"]) - 1)
-                        st.session_state["mask_selected_indice"] = nuevo_idx
-                        st.session_state["fuerza_mostrar_indice"] = nuevo_idx
-                    else:
-                        st.session_state["mask_selected_indice"] = -1
+                    # Borrar en orden inverso para no desplazar índices
+                    for idx in sorted(selected_indices, reverse=True):
+                        st.session_state["mascaras_generadas"].pop(idx)
+                    st.session_state["mask_selected_indices"] = []
                     st.session_state["mask_table_widget_key"] += 1
                     st.rerun()
 
@@ -563,6 +599,6 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     st.session_state["mask_prompts_negativos"] = []
                     st.session_state["mask_box_clicks"] = []
                     st.session_state["ultimo_click_mascara"] = None
-                    st.session_state["mask_selected_indice"] = -1
+                    st.session_state["mask_selected_indices"] = []
                     st.session_state["mask_table_widget_key"] += 1
                     st.rerun()
