@@ -5,6 +5,10 @@ import sys
 from pathlib import Path
 import streamlit as st
 from PIL import Image
+import io
+import json
+import csv
+from datetime import datetime
 
 # Añadir directorio raíz a sys.path para importar módulos
 project_root = Path(__file__).resolve().parents[1]
@@ -260,6 +264,55 @@ if image_file:
                 horizontal=True,
                 key="modo_interactivo",
             )
+
+            st.divider()
+            nombre_base = Path(image_file.name).stem
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            mascaras = st.session_state.get("mascaras_generadas", [])
+            mediciones = st.session_state.get("mediciones", [])
+
+            col_exp_csv, col_exp_json = st.columns(2)
+            with col_exp_csv:
+                buf = io.StringIO()
+                writer = csv.writer(buf)
+                writer.writerow(["tipo", "etiqueta", "ancho_mm", "alto_mm", "dist_mm"])
+                for m in mascaras:
+                    med = m.get("medidas") or {}
+                    writer.writerow(["mascara", m.get("label", ""), med.get("ancho_mm", ""), med.get("alto_mm", ""), ""])
+                for med in mediciones:
+                    writer.writerow(["medicion_manual", med.get("label", ""), "", "", med.get("dist_mm", "")])
+                st.download_button(
+                    label="⬇ Exportar CSV",
+                    data=buf.getvalue().encode("utf-8"),
+                    file_name=f"{nombre_base}_{timestamp}.csv",
+                    mime="text/csv",
+                    use_container_width=True,
+                )
+            with col_exp_json:
+                export = {
+                    "imagen": image_file.name,
+                    "ratio_px_mm": st.session_state.get("ratio"),
+                    "mascaras": [
+                        {"id": m.get("id"), "etiqueta": m.get("label"),
+                         "ancho_mm": (m.get("medidas") or {}).get("ancho_mm"),
+                         "alto_mm": (m.get("medidas") or {}).get("alto_mm"),
+                         "n_prompts_positivos": m.get("n_pos", 0),
+                         "n_prompts_negativos": m.get("n_neg", 0)}
+                        for m in mascaras
+                    ],
+                    "mediciones_manuales": [
+                        {"etiqueta": med.get("label"), "dist_mm": med.get("dist_mm"),
+                         "p1": list(med.get("p1", [])), "p2": list(med.get("p2", []))}
+                        for med in mediciones
+                    ],
+                }
+                st.download_button(
+                    label="⬇ Exportar JSON",
+                    data=json.dumps(export, ensure_ascii=False, indent=2).encode("utf-8"),
+                    file_name=f"{nombre_base}_{timestamp}.json",
+                    mime="application/json",
+                    use_container_width=True,
+                )
 
         if st.session_state["modo_interactivo"] == "Medición":
             render_medicion_mode(
