@@ -1,13 +1,18 @@
 """API FastAPI del proyecto: define endpoints para detectar regla y segmentar trilobites,
 delegando el procesamiento en los servicios de backend y devolviendo respuestas tipadas."""
 
+import base64
+import io
 import json
 import os
 import sys
 from pathlib import Path
 from typing import Union, Optional
 
+import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import JSONResponse
+from PIL import Image as _PIL
 
 # Importar funciones para procesar imágenes y máscaras
 from .utils import (
@@ -205,5 +210,55 @@ def create_app() -> FastAPI:
             raise
         except Exception as exc:
             return RespuestaError(error=str(exc))
+
+    # --- ENDPOINT SEGMENTACIÓN AUTOMÁTICA DE PARTES ------------------
+    @app.post("/segmentar-partes-automatico/")
+    async def segmentar_partes_automatico(
+        file: UploadFile = File(...),
+        mascara_trilobite: str = Form(...),  # PNG en base64
+        px_mm: Optional[float] = Form(None),
+    ):
+        """Segmenta cefalón/tórax/pigidio y lóbulo axial/pleurales mediante cajas automáticas."""
+        if file.content_type not in ["image/jpeg", "image/png"]:
+            raise HTTPException(status_code=400, detail="Imagen inválida")
+        try:
+            contents = await file.read()
+            img = decode_image(contents)
+            mask_bytes = base64.b64decode(mascara_trilobite)
+
+            resultado = services.segmentar_partes_automatico(img, mask_bytes, px_mm=px_mm)
+
+            def _serializar(resultados):
+                out = []
+                for r in resultados:
+                    entry = {
+                        "label":  r["label"],
+                        "box":    r["box"],
+                        "score":  float(r["score"]),
+                        "medidas": r.get("medidas"),
+                    }
+                    # Imagen overlay → JPG base64
+                    if r.get("img") is not None:
+                        entry["img_b64"] = encode_jpg_base64(r["img"])
+                    else:
+                        entry["img_b64"] = None
+                    # Máscara → PNG base64
+                    if r.get("mask_uint8") is not None:
+                        mask_pil = _PIL.fromarray(r["mask_uint8"])
+                        buf = io.BytesIO()
+                        mask_pil.save(buf, format="PNG")
+                        entry["mask_b64"] = base64.b64encode(buf.getvalue()).decode()
+                    else:
+                        entry["mask_b64"] = None
+                    out.append(entry)
+                return out
+
+            return JSONResponse({
+                "success": True,
+                "resultados_long":  _serializar(resultado["resultados_long"]),
+                "resultados_trans": _serializar(resultado["resultados_trans"]),
+            })
+        except Exception as exc:
+            return JSONResponse({"success": False, "error": str(exc)}, status_code=500)
 
     return app

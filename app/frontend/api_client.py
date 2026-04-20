@@ -5,6 +5,7 @@ import base64
 import json
 from io import BytesIO
 from typing import Any, Dict, List, Optional, Tuple
+import numpy as np
 import requests
 from PIL import Image
 
@@ -127,3 +128,64 @@ def segmentar_con_prompts(
         result["medidas"] = data["medidas"]
 
     return result
+
+
+def segmentar_partes_automatico(
+    image_file,
+    img_bytes: bytes,
+    mask_trilobite_bytes: bytes,
+    px_mm: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Llama al backend para segmentar cefalón/tórax/pigidio y lóbulos automáticamente.
+
+    Devuelve:
+      {
+        "resultados_long":  [{"label", "box", "score", "img", "img_bytes", "mask_bytes", "medidas"}, ...],
+        "resultados_trans": [...],
+      }
+    o {"error": "..."} si falla.
+    """
+    files = {"file": (image_file.name, img_bytes, image_file.type)}
+    data_payload: Dict[str, Any] = {
+        "mascara_trilobite": base64.b64encode(mask_trilobite_bytes).decode(),
+    }
+    if px_mm is not None:
+        data_payload["px_mm"] = str(px_mm)
+
+    response = requests.post(
+        f"{API_BASE_URL}/segmentar-partes-automatico/",
+        files=files,
+        data=data_payload,
+    )
+
+    if response.status_code != 200:
+        return {"error": f"HTTP {response.status_code}"}
+
+    data = response.json()
+    if not data.get("success"):
+        return {"error": data.get("error", "Error desconocido")}
+
+    def _decode(resultados):
+        decoded = []
+        for r in resultados:
+            entry: Dict[str, Any] = {
+                "label":      r["label"],
+                "box":        r["box"],
+                "score":      r["score"],
+                "medidas":    r.get("medidas"),
+                "img":        None,
+                "img_bytes":  None,
+                "mask_bytes": None,
+            }
+            if r.get("img_b64"):
+                entry["img_bytes"] = base64.b64decode(r["img_b64"])
+                entry["img"] = Image.open(BytesIO(entry["img_bytes"])).convert("RGB")
+            if r.get("mask_b64"):
+                entry["mask_bytes"] = base64.b64decode(r["mask_b64"])
+            decoded.append(entry)
+        return decoded
+
+    return {
+        "resultados_long":  _decode(data["resultados_long"]),
+        "resultados_trans": _decode(data["resultados_trans"]),
+    }

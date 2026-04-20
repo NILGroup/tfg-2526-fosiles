@@ -151,3 +151,47 @@ class BackendServices:
             return res_img, mask_uint8, medidas, None
         except Exception as e:
             return None, None, None, str(e)
+
+    def segmentar_partes_automatico(
+        self,
+        img: np.ndarray,
+        mask_trilobite_bytes: bytes,
+        px_mm: Optional[float] = None,
+    ) -> dict:
+        """Segmenta las partes anatómicas usando cajas automáticas por PCA.
+
+        Enriquece cada resultado con overlay de imagen y medidas morfométricas.
+        """
+        from io import BytesIO
+        from PIL import Image as _PIL
+        from src.segmentacion.seg_partes.auto_partes import (
+            segmentar_partes, COLORS_LONG, COLORS_TRANS,
+        )
+
+        mask_img = _PIL.open(BytesIO(mask_trilobite_bytes)).convert("L")
+        mask_bool = np.array(mask_img) > 127
+        resultado = segmentar_partes(self.segmentador, img, mask_bool)
+
+        def _enriquecer(resultados, colors):
+            medidor = Medidor()
+            enriched = []
+            for r, color_hex in zip(resultados, colors):
+                entry = {k: v for k, v in r.items() if k != "mask_bool"}
+                mask_bool_part = r.get("mask_bool")
+                if mask_bool_part is not None:
+                    mask_u8 = (mask_bool_part.astype(np.uint8)) * 255
+                    entry["mask_uint8"] = mask_u8
+                    ri = int(color_hex[1:3], 16)
+                    gi = int(color_hex[3:5], 16)
+                    bi = int(color_hex[5:7], 16)
+                    entry["img"] = overlay_mask(img, mask_u8, color=(ri, gi, bi), alpha=0.45)
+                    if px_mm and px_mm > 0:
+                        entry["medidas"] = medidor.calcular_medidas_mascara(mask_u8, px_mm)
+                    else:
+                        entry["medidas"] = None
+                enriched.append(entry)
+            return enriched
+
+        resultado["resultados_long"]  = _enriquecer(resultado["resultados_long"],  COLORS_LONG)
+        resultado["resultados_trans"] = _enriquecer(resultado["resultados_trans"], COLORS_TRANS)
+        return resultado

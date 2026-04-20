@@ -20,7 +20,7 @@ import numpy as np
 # ── Configuración por defecto ─────────────────────────────────────────────────
 
 # Fronteras fraccionales [0..1] a lo largo del eje longitudinal
-SPLITS_LONG = [0.0, 0.30, 0.72, 1.0]
+SPLITS_LONG = [0.0, 0.30, 0.92, 1.0]
 LABELS_LONG = ["Cefalón", "Tórax", "Pigidio"]
 COLORS_LONG = ["#e74c3c", "#2ecc71", "#3498db"]
 

@@ -21,7 +21,8 @@ from app.frontend.rendering import (
     draw_mask_measurements,
     draw_scale,
 )
-from app.frontend.api_client import segmentar_con_prompts
+from app.frontend.api_client import segmentar_con_prompts, segmentar_partes_automatico
+from src.segmentacion.seg_partes.auto_partes import COLORS_LONG, COLORS_TRANS
 
 # Colores RGBA para superponer múltiples máscaras con transparencia (modo máscara)
 _OVERLAY_COLORS = [
@@ -333,6 +334,23 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             base_img = Image.alpha_composite(base_img, overlay)
         base_img = base_img.convert("RGB")
         
+    # Overlay de segmentación automática de partes (solo colores, sin etiquetas)
+    _auto_res = st.session_state.get("auto_partes_resultado")
+    if _auto_res:
+        _vista = st.session_state.get("auto_partes_vista", "Cefalón / Tórax / Pigidio")
+        _res_ov = _auto_res["resultados_long" if "Cefalón" in _vista else "resultados_trans"]
+        _col_ov = COLORS_LONG if "Cefalón" in _vista else COLORS_TRANS
+        base_img = base_img.convert("RGBA")
+        for _r, _c in zip(_res_ov, _col_ov):
+            if not _r.get("mask_bytes"):
+                continue
+            _marr = np.array(Image.open(BytesIO(_r["mask_bytes"])).convert("L"))
+            _ri, _gi, _bi = int(_c[1:3], 16), int(_c[3:5], 16), int(_c[5:7], 16)
+            _layer = Image.new("RGBA", base_img.size, (_ri, _gi, _bi, 0))
+            _layer.putalpha(Image.fromarray((_marr > 127).astype(np.uint8) * 110, "L"))
+            base_img = Image.alpha_composite(base_img, _layer)
+        base_img = base_img.convert("RGB")
+
     # Redimensionar la imagen al tamaño del visor manteniendo la relación de aspecto
     w_original, h_original = base_img.size
     ratio_escala = ancho_visor / w_original
@@ -401,14 +419,20 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
         with st.expander("Ver guía detallada", expanded=False):
             st.markdown(
                 """
-                1. Elige el tipo de prompt:
-                    - **Positivo**: zonas que pertenecen a la estructura.
-                    - **Negativo**: zonas que deben excluirse.
-                    - **Caja**: delimitación rectangular inicial.
+                **Segmentación manual:**
+                1. Elige el tipo de prompt: **Positivo** (incluir), **Negativo** (excluir) o **Caja** (delimitación rectangular).
                 2. Añade prompts sobre la imagen según el tipo seleccionado.
-                3. Pulsa el botón **Generar máscara** para ejecutar la segmentación.
+                3. Pulsa **Generar máscara** para ejecutar la segmentación y obtener medidas.
                 4. Revisa en la tabla cada resultado con su **ancho** y **alto** en mm.
-                5. Selecciona filas para comparar resultados, y usa el botón **Deshacer último prompt** o **Limpiar prompts** cuando necesites corregir.
+                5. Usa **Deshacer último prompt** o **Limpiar prompts** para corregir.
+
+                **Segmentación automática (🤖 Máscaras automáticas):**
+                - Calcula automáticamente las partes anatómicas del trilobite a partir de su silueta.
+                - Usa el eje principal de la máscara (PCA) para generar cajas y segmentar con SAM sin intervención manual.
+                - Alterna entre dos clasificaciones con el selector que aparece tras el cálculo:
+                    - **Cefalón / Tórax / Pigidio**: división longitudinal (cabeza → cola).
+                    - **Pleurales / Lóbulo axial**: división transversal (izq. → der.).
+                - Requiere haber segmentado previamente el trilobite completo.
                 """
             )
 
@@ -522,6 +546,62 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 st.session_state["mask_box_canvas"] = None
                 st.session_state["mask_widget_key"] += 1
                 st.rerun()
+
+        # ── Segmentación automática de partes ────────────────────────────────
+        st.divider()
+        col_auto_a, col_auto_b = st.columns([3, 1])
+        with col_auto_a:
+            if st.button("🤖 Máscaras automáticas", use_container_width=True, type="primary"):
+                mask_trilo = st.session_state.get("mask_trilobite_bytes")
+                if not mask_trilo:
+                    st.warning("Primero segmenta el trilobite completo (paso anterior).")
+                else:
+                    with st.spinner("Calculando partes anatómicas…"):
+                        _res = segmentar_partes_automatico(
+                            image_file,
+                            st.session_state["img_orig_bytes"],
+                            mask_trilo,
+                            px_mm=st.session_state.get("ratio"),
+                        )
+                    if _res.get("error"):
+                        st.error(_res["error"])
+                    else:
+                        # Guardar para el overlay + radio toggle
+                        st.session_state["auto_partes_resultado"] = _res
+                        st.session_state["auto_partes_vista"] = "Cefalón / Tórax / Pigidio"
+                        # Añadir las 6 partes a mascaras_generadas
+                        for parte in _res["resultados_long"] + _res["resultados_trans"]:
+                            if parte.get("img") is None:
+                                continue
+                            num = len(st.session_state["mascaras_generadas"]) + 1
+                            st.session_state["mascaras_generadas"].append({
+                                "id":         num,
+                                "label":      parte["label"],
+                                "n_pos":      0,
+                                "n_neg":      0,
+                                "img":        parte["img"],
+                                "img_bytes":  parte["img_bytes"],
+                                "box":        parte.get("box"),
+                                "mask_bytes": parte.get("mask_bytes"),
+                                "medidas":    parte.get("medidas"),
+                            })
+                        st.session_state["mask_widget_key"] += 1
+                        st.rerun()
+
+        with col_auto_b:
+            if st.session_state.get("auto_partes_resultado"):
+                if st.button("✕ Limpiar", use_container_width=True):
+                    st.session_state["auto_partes_resultado"] = None
+                    st.rerun()
+
+        if st.session_state.get("auto_partes_resultado"):
+            st.radio(
+                "Clasificación en imagen",
+                ["Cefalón / Tórax / Pigidio", "Pleurales / Lóbulo axial"],
+                horizontal=True,
+                key="auto_partes_vista",
+            )
+        st.divider()
 
         # Mostrar tabla de máscaras/cajas generadas
         if st.session_state.get("mascaras_generadas"):
