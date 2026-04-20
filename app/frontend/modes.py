@@ -870,39 +870,20 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 f"_{st.session_state['mask_table_widget_key']}"
                 f"_{tuple(sorted(selected_indices))}"
             )
-
-            # 1. Creamos el DataFrame
-            df_para_editar = pd.DataFrame(rows_data)
-
-
-            # 2. Renderizamos el editor
             edited_df = st.data_editor(
-                df_para_editar,
+                pd.DataFrame(rows_data),
                 hide_index=True,
                 key=editor_key,
                 column_config={
                     "Selección": st.column_config.CheckboxColumn("Selección", default=False, width="small"),
-                    "Etiqueta": st.column_config.TextColumn(
-                        "Etiqueta (Validar)", # Nombre visual
-                        help="Doble clic para corregir el nombre automático",
-                        disabled=False # <--- PERMITIR EDICIÓN
-                    ),
+                    "Etiqueta": st.column_config.TextColumn("Etiqueta", disabled=True),
                     "Ancho (mm)": st.column_config.TextColumn("Ancho (mm)", disabled=True),
                     "Alto (mm)": st.column_config.TextColumn("Alto (mm)", disabled=True),
                 },
                 use_container_width=True,
             )
 
-            # 3. SINCRONIZACIÓN DE DATOS (Checkboxes y Etiquetas)
-            
-            # Sincronizar nombres corregidos por el usuario
-            for i, row in edited_df.iterrows():
-                # Comparamos el nombre actual en el estado con el de la fila del editor
-                if st.session_state["mascaras_generadas"][i]["label"] != row["Etiqueta"]:
-                    st.session_state["mascaras_generadas"][i]["label"] = row["Etiqueta"]
-                    # Opcional: st.toast(f"Etiqueta {i+1} actualizada") 
-
-            # Sincronizar checkboxes de selección
+            # Sincronizar checkboxes: session state y redibujar la imagen
             new_selected = [i for i, v in enumerate(edited_df["Selección"]) if v]
             if sorted(new_selected) != sorted(selected_indices):
                 st.session_state["mask_selected_indices"] = new_selected
