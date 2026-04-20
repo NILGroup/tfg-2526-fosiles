@@ -22,7 +22,11 @@ from app.frontend.rendering import (
     draw_scale,
 )
 from app.frontend.api_client import segmentar_con_prompts, segmentar_partes_automatico
-from src.segmentacion.seg_partes.auto_partes import COLORS_LONG, COLORS_TRANS
+from src.segmentacion.seg_partes.auto_partes import (
+    COLORS_LONG, COLORS_TRANS,
+    SPLITS_LONG, LABELS_LONG,
+    compute_pca_axes,
+)
 
 # Colores RGBA para superponer múltiples máscaras con transparencia (modo máscara)
 _OVERLAY_COLORS = [
@@ -216,11 +220,240 @@ def _render_bbox_canvas(st, img_pil: Image.Image, w: int, h: int, canvas_key: st
         return [float(v) for v in result]
     return None
 
+def _inferir_etiqueta_por_mascara(mask_result_bytes, mask_trilobite_bytes):
+    """
+    Infiere el nombre anatómico aplicando las reglas de scoring de
+    v3_composicion_partes.ipynb: calcula una puntuación para cada parte
+    anatómica posible y devuelve la etiqueta con mayor score.
+
+    Criterios (adaptados de select_cephalon_candidate, select_torso_candidate,
+    select_axial_candidate_v3 y select_pleural_candidate del notebook v3):
+
+    - Cefalón:      posición anterior, forma semicircular (ancho > largo en eje PCA),
+                    área ~12% del cuerpo, toca borde.
+    - Tórax:        posición central (~pos_long 0.58), área grande (~35%), toca borde.
+    - Pigidio:      posición posterior (pos_long > 0.60), área pequeña (~5%),
+                    forma semicircular.
+    - Lóbulo axial: muy elongado en eje longitudinal (slender > 1.2), centrado
+                    lateralmente, pos_long 0.18–0.92.
+    - Pleural izq./der.: lateral (perp_proj < 0 / > 0), forma vertical, toca
+                    borde, rel_area > 3.5%, pos_long 0.18–0.92.
+
+    Devuelve un string con el label, o None si no se puede inferir.
+    """
+    print(f"[DEBUG etiqueta] llamada: mask_result={bool(mask_result_bytes)} mask_trilo={bool(mask_trilobite_bytes)}")
+    if not mask_trilobite_bytes or not mask_result_bytes:
+        print("[DEBUG etiqueta] → None por falta de bytes")
+        return None
+    try:
+        # ── 1) Cargar máscaras ───────────────────────────────────────────────
+        body_arr = np.array(Image.open(BytesIO(mask_trilobite_bytes)).convert("L"))
+        body_bool = body_arr > 127
+        if not body_bool.any():
+            return None
+
+        res_arr = np.array(Image.open(BytesIO(mask_result_bytes)).convert("L"))
+        res_bool = res_arr > 127
+        if not res_bool.any():
+            return None
+
+        # ── 2) Eje PCA del cuerpo — usa compute_pca_axes de auto_partes ────────
+        # Garantiza la misma orientación que la segmentación automática:
+        # cefalón en pmin, eje perpendicular apuntando a la derecha.
+        center, axis, perp_raw = compute_pca_axes(body_bool)
+        # compute_pca_axes ya orienta axis (cefalón en pmin), pero NO fija perp.
+        # Lo orientamos hacia la derecha para que izq/der sean consistentes.
+        perp = perp_raw.copy()
+        if perp[0] < 0:
+            perp = -perp
+
+        ys_b, xs_b = np.where(body_bool)
+        coords_b = np.column_stack([xs_b, ys_b]).astype(float)
+        proj_b = (coords_b - center) @ axis
+        pmin, pmax = float(proj_b.min()), float(proj_b.max())
+        p_range = pmax - pmin + 1e-8
+
+        # ── 3) Geometría de la máscara SAM ──────────────────────────────────
+        ys_r, xs_r = np.where(res_bool)
+        coords_r = np.column_stack([xs_r, ys_r]).astype(float)
+        ctr = coords_r.mean(axis=0)
+
+        # Posición longitudinal del centroide [0=cefalón, 1=pigidio]
+        pos_long = float(np.clip(((ctr - center) @ axis - pmin) / p_range, 0.0, 1.0))
+
+        # Proyección lateral del centroide (negativo=izq, positivo=der)
+        perp_proj = float((ctr - center) @ perp)
+
+        # Elongación en el eje corporal
+        proj_along  = (coords_r - center) @ axis
+        proj_perp_r = (coords_r - center) @ perp
+        std_along = float(np.std(proj_along)) + 1e-6
+        std_perp  = float(np.std(proj_perp_r)) + 1e-6
+        slender   = std_along / std_perp           # >1 → alargado longitudinalmente
+
+        extent_along = float(proj_along.max() - proj_along.min()) + 1e-6
+        extent_perp  = float(proj_perp_r.max() - proj_perp_r.min())
+        width_ratio  = extent_perp / extent_along  # >1 → más ancho que largo (semicircular)
+
+        # Área relativa al cuerpo
+        body_area = float(body_bool.sum())
+        mask_area = float(res_bool.sum())
+        rel_area  = mask_area / (body_area + 1e-8)
+
+        # Contacto con el borde del cuerpo (erosión sin cv2)
+        H, W = body_bool.shape
+        pad = np.pad(body_bool, 1, constant_values=False)
+        border = np.zeros_like(body_bool, dtype=bool)
+        for dy, dx in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+            border |= ~pad[1+dy:1+dy+H, 1+dx:1+dx+W]
+        body_border = body_bool & border
+        edge_touch  = float((res_bool & body_border).sum()) / (mask_area + 1e-8)
+
+        # Caja envolvente de la máscara (para verticality de pleurales)
+        mask_w = int(xs_r.max() - xs_r.min() + 1)
+        mask_h = int(ys_r.max() - ys_r.min() + 1)
+
+        # Fracción del ancho transversal del cuerpo que cubre la máscara [0, 1]
+        # Diferencia clave tórax (ancho) vs axial (estrecho)
+        proj_body_perp_full = (coords_b - center) @ perp
+        body_perp_range = float(proj_body_perp_full.max() - proj_body_perp_full.min()) + 1e-8
+        mask_width_frac = (proj_perp_r.max() - proj_perp_r.min()) / body_perp_range
+
+        # ── 4) Lateralidad normalizada ───────────────────────────────────────
+        # Posición del centroide de la máscara relativa al semiancho del cuerpo
+        # en el eje perpendicular. 0 = centro exacto, 1 = borde exterior del cuerpo.
+        proj_body_perp = (coords_b - center) @ perp
+        body_perp_half = max(float(proj_body_perp.max()), abs(float(proj_body_perp.min()))) + 1e-8
+        lateral_norm   = abs(perp_proj) / body_perp_half  # [0, 1]
+
+        # ── 5) Scoring por etiqueta — reglas exactas de v3_composicion_partes.ipynb ──
+        # score_total de SAM sustituido por NEUTRAL=0.7 (rango típico SAM: 0.7–0.95)
+        NEUTRAL = 0.7
+        scores: dict = {}
+
+        # --- Cefalón (select_cephalon_candidate de v3) ---
+        # Filtros: anterior (pos_long ≤ 0.70) y área mínima
+        if pos_long <= 0.70 and rel_area >= 0.015:
+            ant_bonus   = float(np.clip(1.0 - pos_long / 0.62, 0.0, 1.0))
+            area_bonus  = max(0.0, 1.0 - abs(rel_area - 0.12) / 0.18)
+            edge_bonus  = float(np.clip(edge_touch / 0.12, 0.0, 1.0))
+            width_bonus = float(np.clip((width_ratio - 0.8) / 1.2, 0.0, 1.0))
+            sc = (0.40 * NEUTRAL + 0.25 * ant_bonus + 0.20 * width_bonus
+                  + 0.10 * edge_bonus + 0.05 * area_bonus)
+            if sc >= 0.30:
+                scores["Cefalón"] = float(np.clip(sc, 0.0, 1.0))
+
+        # --- Tórax (refuerzo anti-confusión con axial/pleurales) ---
+        # Esperamos tórax céntrico, relativamente ancho y no excesivamente "fino".
+        if lateral_norm <= 0.55 and mask_width_frac >= 0.28:
+            band_t         = max(0.0, 1.0 - abs(pos_long - 0.58) / 0.33)
+            area_bonus_t   = max(0.0, 1.0 - abs(rel_area - 0.35) / 0.35)
+            edge_clip_t    = float(np.clip(edge_touch / 0.12, 0.0, 1.0))
+            center_bonus_t = float(np.clip(1.0 - lateral_norm / 0.35, 0.0, 1.0))
+            width_bonus_t  = float(np.clip((mask_width_frac - 0.35) / 0.45, 0.0, 1.0))
+            stout_bonus_t  = float(np.clip((2.6 - slender) / 1.8, 0.0, 1.0))
+            sc_torax = (
+                0.34 * NEUTRAL
+                + 0.16 * band_t
+                + 0.16 * area_bonus_t
+                + 0.12 * edge_clip_t
+                + 0.10 * center_bonus_t
+                + 0.08 * width_bonus_t
+                + 0.04 * stout_bonus_t
+            )
+            scores["Tórax"] = float(np.clip(sc_torax, 0.0, 1.0))
+
+        # --- Pigidio (simétrico al cefalón, zona posterior) ---
+        if pos_long >= 0.30 and rel_area >= 0.005:
+            post_bonus    = float(np.clip((pos_long - 0.60) / 0.32, 0.0, 1.0))
+            area_bonus_p  = max(0.0, 1.0 - abs(rel_area - 0.05) / 0.10)
+            width_bonus_p = float(np.clip((width_ratio - 0.8) / 1.2, 0.0, 1.0))
+            edge_bonus_p  = float(np.clip(edge_touch / 0.12, 0.0, 1.0))
+            sc_pig = (0.40 * NEUTRAL + 0.25 * post_bonus + 0.20 * width_bonus_p
+                      + 0.10 * edge_bonus_p + 0.05 * area_bonus_p)
+            scores["Pigidio"] = float(np.clip(sc_pig, 0.0, 1.0))
+
+        # --- Lóbulo axial (más estrecho y alargado que tórax) ---
+        if 0.18 <= pos_long <= 0.92 and lateral_norm <= 0.38:
+            shape_bonus  = float(np.clip((slender - 1.2) / 3.0, 0.0, 1.0))
+            lateral_px   = abs((ctr[0] - center[0]) / (float(W) + 1e-8))
+            center_bonus = float(np.clip(1.0 - lateral_px / 0.20, 0.0, 1.0))
+            narrow_bonus_ax = float(np.clip((0.55 - mask_width_frac) / 0.35, 0.0, 1.0))
+            sc_axial = (
+                0.34 * NEUTRAL
+                + 0.28 * center_bonus
+                + 0.24 * shape_bonus
+                + 0.14 * narrow_bonus_ax
+            )
+            scores["Lóbulo axial"] = float(np.clip(sc_axial, 0.0, 1.0))
+
+        # --- Pleurales (refuerzo lateral vs tórax) ---
+        # Relax: permitir pleurales algo más pequeños y con lateralidad moderada.
+        if rel_area >= 0.020 and 0.15 <= pos_long <= 0.95 and lateral_norm >= 0.14:
+            verticality    = float(np.clip((mask_h / (mask_w + 1e-8) - 0.9) / 2.2, 0.0, 1.0))
+            edge_bonus_pl  = float(np.clip(edge_touch / 0.20, 0.0, 1.0))
+            lateral_bonus  = float(np.clip((lateral_norm - 0.18) / 0.45, 0.0, 1.0))
+            narrow_bonus   = float(np.clip((0.62 - mask_width_frac) / 0.42, 0.0, 1.0))
+            sc_pl = float(np.clip(
+                0.30 * NEUTRAL
+                + 0.20 * verticality
+                + 0.16 * edge_bonus_pl
+                + 0.24 * lateral_bonus
+                + 0.10 * narrow_bonus,
+                0.0, 1.0,
+            ))
+            if perp_proj < 0:
+                scores["Pleural izq."] = sc_pl
+            else:
+                scores["Pleural der."] = sc_pl
+
+        print(f"[DEBUG etiqueta] pos_long={pos_long:.3f} rel_area={rel_area:.3f} "
+              f"width_ratio={width_ratio:.2f} slender={slender:.2f} "
+              f"mask_width_frac={mask_width_frac:.2f} lateral_norm={lateral_norm:.2f} "
+              f"edge_touch={edge_touch:.3f}")
+        print(f"[DEBUG etiqueta] scores={scores}")
+
+        if not scores:
+            print("[DEBUG etiqueta] → sin scores, Máscara X")
+            return None
+
+        ordered = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+        best_label, best_score = ordered[0]
+        second_score = ordered[1][1] if len(ordered) > 1 else 0.0
+        margin = best_score - second_score
+
+        # Filtro de confianza base.
+        MIN_CONFIDENCE = 0.53
+        MIN_MARGIN = 0.04
+        # Para pleurales permitimos un umbral algo más flexible porque suelen
+        # ser regiones más finas e irregulares (scores algo más bajos).
+        if best_label in {"Pleural izq.", "Pleural der."}:
+            MIN_CONFIDENCE = 0.48
+            MIN_MARGIN = 0.02
+        print(
+            f"[DEBUG etiqueta] best={best_label}:{best_score:.3f} "
+            f"second={second_score:.3f} margin={margin:.3f}"
+        )
+        if best_score < MIN_CONFIDENCE:
+            print(f"[DEBUG etiqueta] → mejor score {best_score:.3f} < {MIN_CONFIDENCE}, Máscara X")
+            return None
+        if margin < MIN_MARGIN:
+            print(f"[DEBUG etiqueta] → margen {margin:.3f} < {MIN_MARGIN}, Máscara X")
+            return None
+
+        print(f"[DEBUG etiqueta] → {best_label} ({best_score:.3f})")
+        return best_label
+    except Exception:
+        import traceback; traceback.print_exc()
+        return None
+
+
 def _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indice=None):
     """
     Llama al backend para generar una máscara y la guarda en el estado.
     Si actualizar_indice no es None, actualiza la entrada existente en vez de crear una nueva.
     """
+    print(f"[DEBUG _generar_mascara] actualizar_indice={actualizar_indice} box={box is not None} pos={len(positivos)} neg={len(negativos)}")
     # Llamada a la API para segmentar con los prompts dados (puntos positivos, negativos y/o caja)
     result = segmentar_con_prompts(
         image_file=image_file,
@@ -251,7 +484,11 @@ def _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indic
     else:
         # Crear nueva entrada para la máscara generada
         num_medida = len(st.session_state["mascaras_generadas"]) + 1
-        etiqueta = f"Máscara {num_medida}"
+        etiqueta_inferida = _inferir_etiqueta_por_mascara(
+            result.get("mask_bytes"),
+            st.session_state.get("mask_trilobite_bytes"),
+        )
+        etiqueta = etiqueta_inferida or f"Máscara {num_medida}"
 
         entrada = {
             "id": num_medida,

@@ -262,7 +262,13 @@ if image_file:
             )
 
         if st.session_state["modo_interactivo"] == "Medición":
-            render_medicion_mode(...)
+            render_medicion_mode(
+                st,
+                contenedor_imagen,
+                contenedor_info,
+                contenedor_lista_medidas,
+                ANCHO_VISOR,
+            )
         else:
             # Primero renderizamos las herramientas de segmentación
             render_mask_mode(
