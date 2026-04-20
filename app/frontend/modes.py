@@ -241,9 +241,7 @@ def _inferir_etiqueta_por_mascara(mask_result_bytes, mask_trilobite_bytes):
 
     Devuelve un string con el label, o None si no se puede inferir.
     """
-    print(f"[DEBUG etiqueta] llamada: mask_result={bool(mask_result_bytes)} mask_trilo={bool(mask_trilobite_bytes)}")
     if not mask_trilobite_bytes or not mask_result_bytes:
-        print("[DEBUG etiqueta] → None por falta de bytes")
         return None
     try:
         # ── 1) Cargar máscaras ───────────────────────────────────────────────
@@ -407,14 +405,7 @@ def _inferir_etiqueta_por_mascara(mask_result_bytes, mask_trilobite_bytes):
             else:
                 scores["Pleural der."] = sc_pl
 
-        print(f"[DEBUG etiqueta] pos_long={pos_long:.3f} rel_area={rel_area:.3f} "
-              f"width_ratio={width_ratio:.2f} slender={slender:.2f} "
-              f"mask_width_frac={mask_width_frac:.2f} lateral_norm={lateral_norm:.2f} "
-              f"edge_touch={edge_touch:.3f}")
-        print(f"[DEBUG etiqueta] scores={scores}")
-
         if not scores:
-            print("[DEBUG etiqueta] → sin scores, Máscara X")
             return None
 
         ordered = sorted(scores.items(), key=lambda x: x[1], reverse=True)
@@ -430,21 +421,13 @@ def _inferir_etiqueta_por_mascara(mask_result_bytes, mask_trilobite_bytes):
         if best_label in {"Pleural izq.", "Pleural der."}:
             MIN_CONFIDENCE = 0.48
             MIN_MARGIN = 0.02
-        print(
-            f"[DEBUG etiqueta] best={best_label}:{best_score:.3f} "
-            f"second={second_score:.3f} margin={margin:.3f}"
-        )
         if best_score < MIN_CONFIDENCE:
-            print(f"[DEBUG etiqueta] → mejor score {best_score:.3f} < {MIN_CONFIDENCE}, Máscara X")
             return None
         if margin < MIN_MARGIN:
-            print(f"[DEBUG etiqueta] → margen {margin:.3f} < {MIN_MARGIN}, Máscara X")
             return None
 
-        print(f"[DEBUG etiqueta] → {best_label} ({best_score:.3f})")
         return best_label
     except Exception:
-        import traceback; traceback.print_exc()
         return None
 
 
@@ -453,7 +436,6 @@ def _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indic
     Llama al backend para generar una máscara y la guarda en el estado.
     Si actualizar_indice no es None, actualiza la entrada existente en vez de crear una nueva.
     """
-    print(f"[DEBUG _generar_mascara] actualizar_indice={actualizar_indice} box={box is not None} pos={len(positivos)} neg={len(negativos)}")
     # Llamada a la API para segmentar con los prompts dados (puntos positivos, negativos y/o caja)
     result = segmentar_con_prompts(
         image_file=image_file,
