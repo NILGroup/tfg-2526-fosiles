@@ -210,9 +210,9 @@ def _draw_scale_from_marks(
 
         text_y = (y1 + y2) / 2
         # Izquierda si cabe, derecha si no, manteniendo la etiqueta cerca de la flecha
-        if x_arrow - 24 >= 0:
+        if x_arrow - 34 >= 0:
             text_x = x_arrow - 34
-        elif x_arrow + 24 < img_rgb.width:
+        elif x_arrow + 34 < img_rgb.width:
             text_x = x_arrow + 34
         else:
             text_x = x_arrow

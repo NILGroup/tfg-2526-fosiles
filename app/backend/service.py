@@ -170,7 +170,7 @@ class BackendServices:
 
         mask_img = _PIL.open(BytesIO(mask_trilobite_bytes)).convert("L")
         mask_bool = np.array(mask_img) > 127
-        resultado = segmentar_partes(self.segmentador, img, mask_bool)
+        resultado = segmentar_partes(self.segmentador, img, mask_bool, recortar_pleurales=True)
 
         def _enriquecer(resultados, colors):
             medidor = Medidor()

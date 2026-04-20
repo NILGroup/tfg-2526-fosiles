@@ -548,10 +548,9 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 st.rerun()
 
         # ── Segmentación automática de partes ────────────────────────────────
-        st.divider()
         col_auto_a, col_auto_b = st.columns([3, 1])
         with col_auto_a:
-            if st.button("🤖 Máscaras automáticas", use_container_width=True, type="primary"):
+            if st.button("Generar máscaras automáticas", use_container_width=True, type="primary"):
                 mask_trilo = st.session_state.get("mask_trilobite_bytes")
                 if not mask_trilo:
                     st.warning("Primero segmenta el trilobite completo (paso anterior).")
@@ -596,12 +595,11 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
         if st.session_state.get("auto_partes_resultado"):
             st.radio(
-                "Clasificación en imagen",
-                ["Cefalón / Tórax / Pigidio", "Pleurales / Lóbulo axial"],
+                "Máscaras a visualizar",
+                ["Cefalón / Tórax / Pigidio", "Lóbulos axial y pleurales"],
                 horizontal=True,
                 key="auto_partes_vista",
             )
-        st.divider()
 
         # Mostrar tabla de máscaras/cajas generadas
         if st.session_state.get("mascaras_generadas"):
