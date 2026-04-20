@@ -16,6 +16,8 @@ Uso básico:
 
 from typing import Optional
 import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.patches as patches
 
 # ── Configuración por defecto ─────────────────────────────────────────────────
 
@@ -29,7 +31,7 @@ SPLITS_TRANS = [0.0, 0.35, 0.65, 1.0]
 LABELS_TRANS = ["Pleural izq.", "Lóbulo axial", "Pleural der."]
 COLORS_TRANS = ["#9b59b6", "#f39c12", "#1abc9c"]
 
-DEFAULT_PADDING = 8  # píxeles de margen extra en cada caja
+DEFAULT_PADDING = 50  # píxeles de margen extra en cada caja
 
 
 # ── Funciones principales ─────────────────────────────────────────────────────
@@ -112,6 +114,106 @@ def compute_boxes_along_axis(
     return boxes
 
 
+def visualizar_cajas(
+    image: np.ndarray,
+    boxes: list,
+    labels: list,
+    colors: list,
+    title: str = "Cajas propuestas",
+    figsize: tuple = (8, 6),
+) -> None:
+    """
+    Visualiza una lista de bounding boxes sobre la imagen.
+
+    Args:
+        image:  Imagen RGB (H × W × 3).
+        boxes:  Lista de [x1, y1, x2, y2] o None.
+        labels: Etiquetas asociadas a cada caja.
+        colors: Color por caja (hex o nombre matplotlib).
+        title:  Título de la figura.
+        figsize: Tamaño de la figura en pulgadas.
+    """
+    fig, ax = plt.subplots(figsize=figsize)
+    ax.imshow(image)
+
+    for box, label, color in zip(boxes, labels, colors):
+        if box is None:
+            continue
+
+        x1, y1, x2, y2 = box
+        width = max(1, x2 - x1)
+        height = max(1, y2 - y1)
+        rect = patches.Rectangle(
+            (x1, y1),
+            width,
+            height,
+            linewidth=2,
+            edgecolor=color,
+            facecolor="none",
+        )
+        ax.add_patch(rect)
+        ax.text(
+            x1,
+            max(0, y1 - 4),
+            label,
+            fontsize=9,
+            color="white",
+            bbox={"facecolor": color, "edgecolor": "none", "pad": 2, "alpha": 0.9},
+        )
+
+    ax.set_title(title)
+    ax.axis("off")
+    plt.tight_layout()
+    plt.show()
+
+
+def recortar_pleurales_al_torax(
+    boxes_trans: list,
+    boxes_long: list,
+    thorax_index: int = 1,
+    pleural_indices: tuple = (0, 2),
+    extra_margen_superior: int = 0,
+) -> list:
+    """
+    Recorta por arriba las cajas pleurales para que no invadan el cefalón.
+
+    Toma como referencia la cota superior (`y1`) de la caja del tórax y la
+    aplica a las cajas pleurales indicadas.
+
+    Args:
+        boxes_trans: Cajas transversales [izq., axial, der.].
+        boxes_long:  Cajas longitudinales [cefalón, tórax, pigidio].
+        thorax_index: Índice de la caja de tórax en boxes_long.
+        pleural_indices: Índices de cajas pleurales en boxes_trans.
+        extra_margen_superior: Ajuste extra en píxeles del corte superior.
+
+    Returns:
+        Nueva lista de cajas transversales recortadas.
+    """
+    if (
+        boxes_long is None
+        or thorax_index >= len(boxes_long)
+        or boxes_long[thorax_index] is None
+    ):
+        return list(boxes_trans)
+
+    y_corte = int(boxes_long[thorax_index][1]) + int(extra_margen_superior)
+    clipped = list(boxes_trans)
+
+    for idx in pleural_indices:
+        if idx >= len(clipped) or clipped[idx] is None:
+            continue
+
+        x1, y1, x2, y2 = clipped[idx]
+        nuevo_y1 = max(int(y1), y_corte)
+        if nuevo_y1 >= int(y2):
+            clipped[idx] = None
+            continue
+        clipped[idx] = [int(x1), nuevo_y1, int(x2), int(y2)]
+
+    return clipped
+
+
 def segmentar_partes_con_cajas(
     seg,
     image: np.ndarray,
@@ -162,6 +264,8 @@ def segmentar_partes(
     splits_long: Optional[list] = None,
     splits_trans: Optional[list] = None,
     padding: int = DEFAULT_PADDING,
+    recortar_pleurales: bool = False,
+    margen_recorte_pleurales: int = 0,
 ) -> dict:
     """
     Pipeline completo: a partir de imagen + máscara general, devuelve
@@ -174,6 +278,9 @@ def segmentar_partes(
         splits_long:  Fronteras longitudinales (por defecto SPLITS_LONG).
         splits_trans: Fronteras transversales (por defecto SPLITS_TRANS).
         padding:      Píxeles de margen extra en las cajas.
+        recortar_pleurales: Si True, recorta por arriba pleural izq./der.
+                    usando el inicio del tórax como límite.
+        margen_recorte_pleurales: Ajuste adicional en píxeles del corte.
 
     Returns:
         {
@@ -193,6 +300,13 @@ def segmentar_partes(
 
     boxes_long  = compute_boxes_along_axis(mask_bool, main_axis, centroid, splits_long,  padding)
     boxes_trans = compute_boxes_along_axis(mask_bool, perp_axis, centroid, splits_trans, padding)
+
+    if recortar_pleurales:
+        boxes_trans = recortar_pleurales_al_torax(
+            boxes_trans,
+            boxes_long,
+            extra_margen_superior=margen_recorte_pleurales,
+        )
 
     resultados_long  = segmentar_partes_con_cajas(seg, image, boxes_long,  LABELS_LONG)
     resultados_trans = segmentar_partes_con_cajas(seg, image, boxes_trans, LABELS_TRANS)
