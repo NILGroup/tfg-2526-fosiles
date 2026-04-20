@@ -176,10 +176,8 @@ class BackendServices:
             medidor = Medidor()
             enriched = []
             for r, color_hex in zip(resultados, colors):
-                # r['label'] viene de auto_partes.py (ej: "Cefalón")
                 entry = {k: v for k, v in r.items() if k != "mask_bool"}
                 mask_bool_part = r.get("mask_bool")
-                
                 if mask_bool_part is not None:
                     mask_u8 = (mask_bool_part.astype(np.uint8)) * 255
                     entry["mask_uint8"] = mask_u8
@@ -187,7 +185,6 @@ class BackendServices:
                     gi = int(color_hex[3:5], 16)
                     bi = int(color_hex[5:7], 16)
                     entry["img"] = overlay_mask(img, mask_u8, color=(ri, gi, bi), alpha=0.45)
-                    entry["label"] = r["label"] # <-- Asegurar que pasamos el nombre de la etiqueta al frontend
                     if px_mm and px_mm > 0:
                         entry["medidas"] = medidor.calcular_medidas_mascara(mask_u8, px_mm)
                     else:
