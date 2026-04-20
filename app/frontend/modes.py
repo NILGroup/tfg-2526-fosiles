@@ -8,6 +8,10 @@ import math
 import base64
 import os
 from io import BytesIO
+import io
+import csv
+import json
+from datetime import datetime
 import numpy as np
 import pandas as pd
 
@@ -18,6 +22,16 @@ from app.frontend.rendering import (
     draw_scale,
 )
 from app.frontend.api_client import segmentar_con_prompts
+
+# Colores RGBA para superponer múltiples máscaras con transparencia (modo máscara)
+_OVERLAY_COLORS = [
+        (255, 80,  80,  120),
+        (80,  200, 80,  120),
+        (80,  120, 255, 120),
+        (255, 200, 0,   120),
+        (200, 80,  200, 120),
+        (0,   200, 200, 120),
+    ]
 
 # Ruta para componente de dibujo de cajas (modo máscara)
 _BBOX_CANVAS_DIR = os.path.join(os.path.dirname(__file__), "bbox_canvas")
@@ -216,7 +230,6 @@ def _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indic
         box=box,
         px_mm=st.session_state.get("ratio"),
     )
-
     if result.get("error"):
         st.error(result["error"])
         return
@@ -233,6 +246,7 @@ def _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indic
         if result.get("medidas"):
             entrada["medidas"] = result["medidas"]
         idx = actualizar_indice
+    # Si no hay índice para actualizar, creamos una nueva entrada en la lista de máscaras generadas
     else:
         # Crear nueva entrada para la máscara generada
         num_medida = len(st.session_state["mascaras_generadas"]) + 1
@@ -253,6 +267,7 @@ def _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indic
         if box:
             entrada["box"] = box
 
+        # Guardar la nueva máscara generada en el estado
         st.session_state["mascaras_generadas"].append(entrada)
         idx = len(st.session_state["mascaras_generadas"]) - 1
 
@@ -281,8 +296,11 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
         if 0 <= i < n_mascaras
     ]
     st.session_state["mask_selected_indices"] = selected_indices
+
     # Índice único para operaciones que requieren una sola selección
     seleccion_indice = selected_indices[0] if len(selected_indices) == 1 else -1
+
+    # --- Lógica para superposición de máscaras ---
 
     # Elegir qué imagen usar como base según la selección
     mascaras_generadas = st.session_state.get("mascaras_generadas", [])
@@ -293,15 +311,6 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
         if img_orig_bytes:
             return Image.open(BytesIO(img_orig_bytes)).convert("RGB")
         return Image.open(image_file).convert("RGB")
-
-    _OVERLAY_COLORS = [
-        (255, 80,  80,  120),
-        (80,  200, 80,  120),
-        (80,  120, 255, 120),
-        (255, 200, 0,   120),
-        (200, 80,  200, 120),
-        (0,   200, 200, 120),
-    ]
 
     if len(selected_indices) == 0:
         base_img = _get_orig_rgb()
@@ -324,6 +333,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             base_img = Image.alpha_composite(base_img, overlay)
         base_img = base_img.convert("RGB")
         
+    # Redimensionar la imagen al tamaño del visor manteniendo la relación de aspecto
     w_original, h_original = base_img.size
     ratio_escala = ancho_visor / w_original
     alto_visor = int(h_original * ratio_escala)
@@ -360,6 +370,14 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
     draw_prompt_points(st, img_visor, ratio_escala)
 
     tipo = st.session_state.get("mask_prompt_tipo", "Positivo")
+    # Key de render del visor: cambia al variar selección o modo para evitar
+    # que el componente reutilice un alto interno obsoleto y recorte la imagen.
+    visor_key = (
+        f"{st.session_state['mask_widget_key']}"
+        f"_{st.session_state.get('mask_table_widget_key', 0)}"
+        f"_{tipo}"
+        f"_{tuple(sorted(selected_indices))}"
+    )
 
     # Instrucciones para el usuario
     with contenedor_info.container():
@@ -390,7 +408,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 2. Añade prompts sobre la imagen según el tipo seleccionado.
                 3. Pulsa el botón **Generar máscara** para ejecutar la segmentación.
                 4. Revisa en la tabla cada resultado con su **ancho** y **alto** en mm.
-                5. Selecciona filas para comparar resultados, y usa el botón **Deshacer último** o **Limpiar prompts** cuando necesites corregir.
+                5. Selecciona filas para comparar resultados, y usa el botón **Deshacer último prompt** o **Limpiar prompts** cuando necesites corregir.
                 """
             )
 
@@ -408,7 +426,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             # Canvas HTML interactivo: click-and-drag para dibujar el rectángulo
             coords = _render_bbox_canvas(
                 st, img_visor, ancho_visor, alto_visor,
-                canvas_key=str(st.session_state["mask_widget_key"])
+                canvas_key=visor_key
             )
             if coords:
                 x1, y1, x2, y2 = coords
@@ -420,7 +438,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             # Visor de clicks para prompts positivos/negativos
             value = streamlit_image_coordinates(
                 img_visor,
-                key=f"mask_canvas_{st.session_state['mask_widget_key']}",
+                key=f"mask_canvas_{visor_key}",
                 use_column_width="always",
             )
             if value:
@@ -479,7 +497,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
         # Botón para deshacer el último prompt añadido
         with col_b:
-            if st.button("Deshacer último", use_container_width=True):
+            if st.button("Deshacer último prompt", use_container_width=True):
                 tipo = st.session_state.get("mask_prompt_tipo", "Positivo")
                 changed = False
                 if tipo == "Caja" and st.session_state.get("mask_box_clicks"):
@@ -514,19 +532,19 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     st.session_state["mask_selected_indices"] = list(range(n))
                     st.rerun()
             with col_desel_all:
-                if st.button("☐ Deseleccionar", use_container_width=True, disabled=len(selected_indices) == 0):
+                if st.button("☐ Deseleccionar todas", use_container_width=True, disabled=len(selected_indices) == 0):
                     st.session_state["mask_selected_indices"] = []
                     st.rerun()
 
-            # Construir datos para el editor con columna checkbox de selección.
+            # Construir datos para el editor con columna checkbox de selección
             # La key cambia con la selección para evitar que deltas antiguos del
-            # data_editor sobreescriban el estado programático (p.ej. "Seleccionar todas").
+            # data_editor sobreescriban el estado (p.ej. "Seleccionar todas")
             sel_set = set(selected_indices)
             rows_data = []
             for i, m in enumerate(st.session_state["mascaras_generadas"]):
                 medidas = m.get("medidas") or {}
                 rows_data.append({
-                    "✓": i in sel_set,
+                    "Selección": i in sel_set,
                     "Etiqueta": m["label"],
                     "Ancho (mm)": medidas.get("ancho_mm", "") or "",
                     "Alto (mm)": medidas.get("alto_mm", "") or "",
@@ -542,7 +560,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 hide_index=True,
                 key=editor_key,
                 column_config={
-                    "✓": st.column_config.CheckboxColumn("✓", default=False, width="small"),
+                    "Selección": st.column_config.CheckboxColumn("Selección", default=False, width="small"),
                     "Etiqueta": st.column_config.TextColumn("Etiqueta", disabled=True),
                     "Ancho (mm)": st.column_config.TextColumn("Ancho (mm)", disabled=True),
                     "Alto (mm)": st.column_config.TextColumn("Alto (mm)", disabled=True),
@@ -550,15 +568,84 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 use_container_width=True,
             )
 
-            # Sincronizar checkboxes → session state y redibujar la imagen
-            new_selected = [i for i, v in enumerate(edited_df["✓"]) if v]
+            # Sincronizar checkboxes: session state y redibujar la imagen
+            new_selected = [i for i, v in enumerate(edited_df["Selección"]) if v]
             if sorted(new_selected) != sorted(selected_indices):
                 st.session_state["mask_selected_indices"] = new_selected
                 st.rerun()
 
-            col_d, col_e, col_f = st.columns(3)
+            col_d, col_export, col_e, col_f = st.columns(4)
 
             n_sel = len(selected_indices)
+
+            # Exportación de resultados desde un único botón desplegable
+            with col_export:
+                nombre_base = os.path.splitext(image_file.name)[0]
+                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                mascaras = st.session_state.get("mascaras_generadas", [])
+                mediciones = st.session_state.get("mediciones", [])
+
+                with st.popover("Exportar", use_container_width=True):
+                    buf = io.StringIO()
+                    writer = csv.writer(buf)
+                    writer.writerow(["tipo", "etiqueta", "ancho_mm", "alto_mm", "dist_mm"])
+                    for m in mascaras:
+                        med = m.get("medidas") or {}
+                        writer.writerow([
+                            "mascara",
+                            m.get("label", ""),
+                            med.get("ancho_mm", ""),
+                            med.get("alto_mm", ""),
+                            "",
+                        ])
+                    for med in mediciones:
+                        writer.writerow([
+                            "medicion_manual",
+                            med.get("label", ""),
+                            "",
+                            "",
+                            med.get("dist_mm", ""),
+                        ])
+
+                    export = {
+                        "imagen": image_file.name,
+                        "ratio_px_mm": st.session_state.get("ratio"),
+                        "mascaras": [
+                            {
+                                "id": m.get("id"),
+                                "etiqueta": m.get("label"),
+                                "ancho_mm": (m.get("medidas") or {}).get("ancho_mm"),
+                                "alto_mm": (m.get("medidas") or {}).get("alto_mm"),
+                                "n_prompts_positivos": m.get("n_pos", 0),
+                                "n_prompts_negativos": m.get("n_neg", 0),
+                            }
+                            for m in mascaras
+                        ],
+                        "mediciones_manuales": [
+                            {
+                                "etiqueta": med.get("label"),
+                                "dist_mm": med.get("dist_mm"),
+                                "p1": list(med.get("p1", [])),
+                                "p2": list(med.get("p2", [])),
+                            }
+                            for med in mediciones
+                        ],
+                    }
+
+                    st.download_button(
+                        label="Descargar CSV",
+                        data=buf.getvalue().encode("utf-8"),
+                        file_name=f"{nombre_base}_{timestamp}.csv",
+                        mime="text/csv",
+                        use_container_width=True,
+                    )
+                    st.download_button(
+                        label="Descargar JSON",
+                        data=json.dumps(export, ensure_ascii=False, indent=2).encode("utf-8"),
+                        file_name=f"{nombre_base}_{timestamp}.json",
+                        mime="application/json",
+                        use_container_width=True,
+                    )
 
             # Editar etiqueta solo cuando hay exactamente una máscara seleccionada
             if n_sel == 1:
