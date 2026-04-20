@@ -262,14 +262,9 @@ if image_file:
             )
 
         if st.session_state["modo_interactivo"] == "Medición":
-            render_medicion_mode(
-                st,
-                contenedor_imagen,
-                contenedor_info,
-                contenedor_lista_medidas,
-                ANCHO_VISOR,
-            )
+            render_medicion_mode(...)
         else:
+            # Primero renderizamos las herramientas de segmentación
             render_mask_mode(
                 st,
                 image_file,
@@ -278,6 +273,26 @@ if image_file:
                 contenedor_lista_medidas,
                 ANCHO_VISOR,
             )
+            
+            # --- Aquí metemos la validación ---
+            if st.session_state["mascaras_generadas"]:
+                st.write("---")
+                st.write("### 🏷️ Validar Etiquetas")
+                st.caption("Comprueba que los nombres automáticos son correctos:")
+                
+                for idx, mask_info in enumerate(st.session_state["mascaras_generadas"]):
+                    col1, col2 = st.columns([2, 1])
+                    with col1:
+                        # El label inicial vendrá del backend (Cefalón, Tórax...)
+                        nuevo_nombre = st.text_input(
+                            f"Máscara #{mask_info['id']}", 
+                            value=mask_info["label"], 
+                            key=f"edit_label_{idx}"
+                        )
+                        st.session_state["mascaras_generadas"][idx]["label"] = nuevo_nombre
+                    with col2:
+                        if mask_info.get("medidas"):
+                            st.metric("Ancho", f"{mask_info['medidas']['ancho_mm']:.1f}mm")
 
         # --- Autoguardado de anotaciones en disco local ---
         save_state(image_file.name, st.session_state)

@@ -33,3 +33,19 @@ class RespuestaPunto(BaseModel):
     mascara: Optional[str] = None
     medidas: Optional[dict] = None
     mensaje: str = "Segmentación por punto exitosa"
+
+# Respuesta para el endpoint de segmentación de partes
+# (Necesitamos que la respuesta de la segmentación de partes pueda enviar el nombre de la etiqueta (Cefalón, Tórax, etc.) al frontend)
+class InfoMascara(BaseModel):
+    id: int
+    label: str # <--- Esto permitirá recibir "Cefalón", "Tórax", etc.
+    img_procesada: str  # Imagen con el overlay de esa parte
+    mascara: str        # Máscara en base64
+    medidas: Optional[dict] = None
+    score: float
+
+class RespuestaPartes(BaseModel):
+    success: bool = True
+    resultados_long: List[InfoMascara]
+    resultados_trans: List[InfoMascara]
+    mensaje: str = "Segmentación de partes completada"
