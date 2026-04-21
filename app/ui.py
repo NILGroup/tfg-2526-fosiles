@@ -17,6 +17,7 @@ from app.frontend.state import init_state, reset_state, serializar_estado, deser
 from app.frontend.modes import render_medicion_mode, render_mask_mode
 import app.frontend.utils as utils
 
+
 # Configuración general de la página
 utils.config_page(st)
 
@@ -30,6 +31,8 @@ col_izq, col_der = st.columns([1, 1])
 with col_izq:
     # Contenedor para mostrar la imagen
     contenedor_imagen = st.empty()
+    # Contenedor para mostrar metadatos decodificados del nombre de archivo
+    contenedor_metadatos = st.container()
 
 # --- Columna derecha: panel lateral ---
 with col_der:
@@ -83,6 +86,8 @@ with col_der:
 
 # --- Lógica de la Aplicación ---
 if image_file:
+    utils.mostrar_metadatos_archivo(st, contenedor_metadatos, image_file.name)
+
     image_bytes = image_file.getvalue()
     upload_sig = (image_file.name, image_file.type, len(image_bytes))
 

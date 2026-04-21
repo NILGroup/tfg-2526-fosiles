@@ -27,6 +27,42 @@ import pandas as pd
 import numpy as np
 import re
 
+
+def decodificar_metadatos_nombre_archivo(nombre_archivo: str, especie: str = "Desconocida") -> dict:
+    """Decodifica metadatos contenidos en el nombre del archivo de imagen.
+
+    Formato esperado: [excavacion+profundidad]-[num_trilobite]-[num_foto].ext
+    """
+    nombre_base = os.path.splitext(str(nombre_archivo))[0]
+    partes = nombre_base.split('-')
+
+    exc_prof, num_trilobite, num_foto = np.nan, np.nan, np.nan
+    if len(partes) >= 1:
+        exc_prof = partes[0]
+    if len(partes) >= 2:
+        num_trilobite = partes[1]
+    if len(partes) >= 3:
+        num_foto = partes[2]
+
+    # Separa letras iniciales (excavacion) del resto (profundidad)
+    match = re.match(r'^([a-zA-Z]+)(.*)$', str(exc_prof))
+    if match:
+        excavacion = match.group(1)
+        profundidad = match.group(2)
+    else:
+        excavacion, profundidad = exc_prof, np.nan
+
+    num_foto_normalizado = num_foto if (pd.notna(num_foto) and str(num_foto).strip()) else "1"
+
+    return {
+        'nombre_archivo': str(nombre_archivo),
+        'especie': especie,
+        'excavacion': str(excavacion).strip(),
+        'profundidad': str(profundidad).strip(),
+        'num_trilobite': str(num_trilobite).strip(),
+        'num_foto': str(num_foto_normalizado).strip(),
+    }
+
 def main():
     directorio_base = os.path.dirname(os.path.abspath(__file__))
     RUTA_CARPETA_DATA = os.path.abspath(os.path.join(directorio_base, '..', '..', 'data'))
@@ -52,35 +88,15 @@ def main():
                     especie = "Desconocida"
 
                 ruta_completa = os.path.join(root, nombre_archivo)
-                nombre_base = os.path.splitext(nombre_archivo)[0]
-                
-                # --- MEJORA 2: Split robusto ---
-                partes = nombre_base.split('-')
-                
-                # Inicializar variables por defecto
-                exc_prof, num_trilobite, num_foto = np.nan, np.nan, np.nan
-                
-                # Asignación según lo que exista
-                if len(partes) >= 1: exc_prof = partes[0]
-                if len(partes) >= 2: num_trilobite = partes[1]
-                if len(partes) >= 3: num_foto = partes[2]
-
-                # --- MEJORA 3: Regex más específico ---
-                # Separa letras iniciales de los números siguientes
-                match = re.match(r'^([a-zA-Z]+)(.*)$', str(exc_prof))
-                if match:
-                    excavacion = match.group(1)
-                    profundidad = match.group(2)
-                else:
-                    excavacion, profundidad = exc_prof, np.nan
+                meta = decodificar_metadatos_nombre_archivo(nombre_archivo, especie=especie)
 
                 datos.append({
-                    'nombre_archivo': nombre_archivo,
-                    'especie': especie,
-                    'excavacion': excavacion,
-                    'profundidad': profundidad,
-                    'num_trilobite': num_trilobite,
-                    'num_foto': num_foto if num_foto else "1", # Asumir 1 si no hay
+                    'nombre_archivo': meta['nombre_archivo'],
+                    'especie': meta['especie'],
+                    'excavacion': meta['excavacion'],
+                    'profundidad': meta['profundidad'],
+                    'num_trilobite': meta['num_trilobite'],
+                    'num_foto': meta['num_foto'],
                     'ruta_completa': ruta_completa
                 })
 
