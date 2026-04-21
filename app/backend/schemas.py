@@ -32,4 +32,5 @@ class RespuestaPunto(BaseModel):
     imagen_procesada: str
     mascara: Optional[str] = None
     medidas: Optional[dict] = None
+    etiqueta_inferida: Optional[str] = None
     mensaje: str = "Segmentación por punto exitosa"

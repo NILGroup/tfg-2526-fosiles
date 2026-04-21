@@ -10,6 +10,7 @@ from src.deteccion_regla.regla import DetectorRegla
 from src.deteccion_regla.puntos import AnalizadorRegla
 from src.segmentacion.trilo_segment import TrilobiteSegmenter
 from src.morfometria.morfometria import Medidor
+from src.segmentacion.inferencia_etiquetas import inferir_etiqueta_por_mascara
 from .utils import overlay_mask
 
 
@@ -116,10 +117,10 @@ class BackendServices:
         mask_base: Optional[np.ndarray] = None,
         box: Optional[List[float]] = None,
         px_mm: Optional[float] = None,
-    ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[Dict[str, Any]], Optional[str]]:
+    ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[Dict[str, Any]], Optional[str], Optional[str]]:
         """Segmenta usando múltiples prompts positivos/negativos y/o una caja.
 
-        Devuelve (imagen_overlay, mascara_uint8, medidas, error).
+        Devuelve (imagen_overlay, mascara_uint8, medidas, etiqueta_inferida, error).
         """
 
         try:
@@ -147,10 +148,15 @@ class BackendServices:
                 medidor = Medidor()
                 medidas = medidor.calcular_medidas_mascara(mask_uint8, px_mm)
 
+            # Inferir etiqueta anatómica
+            etiqueta_inferida = None
+            if mask_base is not None and np.max(mask_uint8) > 0:
+                etiqueta_inferida = inferir_etiqueta_por_mascara(mask_uint8, mask_base)
+
             res_img = overlay_mask(img, mask, alpha=0.4)
-            return res_img, mask_uint8, medidas, None
+            return res_img, mask_uint8, medidas, etiqueta_inferida, None
         except Exception as e:
-            return None, None, None, str(e)
+            return None, None, None, None, str(e)
 
     def segmentar_partes_automatico(
         self,

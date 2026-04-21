@@ -183,7 +183,7 @@ def create_app() -> FastAPI:
                     else RespuestaError(error=error or "Error desconocido")
                 )
 
-            res_img, mask_uint8, medidas, error = services.segmentar_con_prompts(
+            res_img, mask_uint8, medidas, etiqueta_inferida, error = services.segmentar_con_prompts(
                 img,
                 positivos,
                 negativos,
@@ -202,6 +202,8 @@ def create_app() -> FastAPI:
                 resp.mascara = encode_png_base64(mask_uint8)
             if medidas is not None:
                 resp.medidas = medidas
+            if etiqueta_inferida is not None:
+                resp.etiqueta_inferida = etiqueta_inferida
             return resp
 
         except ValueError as exc:

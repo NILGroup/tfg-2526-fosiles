@@ -126,6 +126,8 @@ def segmentar_con_prompts(
         result["mask_bytes"] = base64.b64decode(data["mascara"])
     if data.get("medidas"):
         result["medidas"] = data["medidas"]
+    if data.get("etiqueta_inferida"):
+        result["etiqueta_inferida"] = data["etiqueta_inferida"]
 
     return result
 
