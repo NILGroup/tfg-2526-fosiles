@@ -33,7 +33,7 @@ def inferir_etiqueta_por_mascara(
 					forma semicircular.
 	- Lóbulo axial: muy elongado en eje longitudinal (slender > 1.2), centrado
 					lateralmente, pos_long 0.18–0.92.
-	- Pleural izq./der.: lateral (perp_proj < 0 / > 0), forma vertical, toca
+	- Pleural izq./der.: lateral (perp_proj > 0 / < 0), forma vertical, toca
 					borde, rel_area > 3.5%, pos_long 0.18–0.92.
 
 	Devuelve un string con el label, o None si no se puede inferir.
@@ -71,7 +71,7 @@ def inferir_etiqueta_por_mascara(
 		# Posición longitudinal del centroide [0=cefalón, 1=pigidio]
 		pos_long = float(np.clip(((ctr - center) @ axis - pmin) / p_range, 0.0, 1.0))
 
-		# Proyección lateral del centroide (negativo=izq, positivo=der)
+		# Proyección lateral del centroide (negativo=der, positivo=izq)
 		perp_proj = float((ctr - center) @ perp)
 
 		# Elongación en el eje corporal
@@ -207,9 +207,9 @@ def inferir_etiqueta_por_mascara(
 				)
 			)
 			if perp_proj < 0:
-				scores["Pleural izq."] = sc_pl
-			else:
 				scores["Pleural der."] = sc_pl
+			else:
+				scores["Pleural izq."] = sc_pl
 
 		if not scores:
 			return None
