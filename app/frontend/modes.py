@@ -284,6 +284,7 @@ def _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indic
     st.session_state["mask_prompts_negativos"] = []
     st.session_state["mask_box_clicks"] = []
     st.session_state["ultimo_click_mascara"] = None
+    st.session_state["mask_prompt_canvas_key"] = st.session_state.get("mask_prompt_canvas_key", 0) + 1
     st.session_state["mask_widget_key"] += 1
     st.session_state["fuerza_mostrar_indice"] = idx
 
@@ -400,7 +401,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
     bbox_canvas_key = f"{st.session_state['mask_widget_key']}_{tipo}"
     # Key estable para prompts: evita remonte del componente en cada clic o
     # al seleccionar/deseleccionar filas de la tabla.
-    prompt_canvas_key = "mask_canvas_prompts"
+    prompt_canvas_key = f"mask_canvas_prompts_{st.session_state.get('mask_prompt_canvas_key', 0)}"
 
     # Instrucciones para el usuario
     with contenedor_info.container():
@@ -429,7 +430,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 2. Añade prompts sobre la imagen según el tipo seleccionado.
                 3. Pulsa **Generar máscara** para ejecutar la segmentación y obtener medidas.
                 4. Revisa en la tabla cada resultado con su **ancho** y **alto** en mm.
-                5. Usa **Deshacer último prompt** o **Limpiar prompts** para corregir.
+                5. Usa **Deshacer último prompt** o **Eliminar prompts** para corregir.
 
                 **Segmentación automática (Máscaras automáticas):**
                 - Calcula automáticamente las partes anatómicas del trilobite a partir de su silueta.
@@ -544,11 +545,13 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
         # Botón para limpiar todos los prompts acumulados
         with col_c:
-            if st.button("Limpiar prompts", use_container_width=True):
+            if st.button("Eliminar prompts", use_container_width=True):
                 st.session_state["mask_prompts_positivos"] = []
                 st.session_state["mask_prompts_negativos"] = []
                 st.session_state["mask_box_clicks"] = []
                 st.session_state["mask_box_canvas"] = None
+                st.session_state["ultimo_click_mascara"] = None
+                st.session_state["mask_prompt_canvas_key"] = st.session_state.get("mask_prompt_canvas_key", 0) + 1
                 st.session_state["mask_widget_key"] += 1
                 st.rerun()
 
@@ -612,16 +615,17 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             with col_sel_all:
                 if st.button("☑ Seleccionar todas", use_container_width=True):
                     n = len(st.session_state["mascaras_generadas"])
-                    st.session_state["mask_selected_indices"] = list(range(n))
+                    selected_indices = list(range(n))
+                    st.session_state["mask_selected_indices"] = selected_indices
                     st.rerun()
             with col_desel_all:
                 if st.button("☐ Deseleccionar todas", use_container_width=True, disabled=len(selected_indices) == 0):
-                    st.session_state["mask_selected_indices"] = []
+                    selected_indices = []
+                    st.session_state["mask_selected_indices"] = selected_indices
                     st.rerun()
 
-            # Construir datos para el editor con columna checkbox de selección
-            # La key cambia con la selección para evitar que deltas antiguos del
-            # data_editor sobreescriban el estado (p.ej. "Seleccionar todas")
+            # Construir datos para el editor con columna checkbox de selección.
+            # Key estable para evitar parpadeo visual en cada cambio
             sel_set = set(selected_indices)
             rows_data = []
             for i, m in enumerate(st.session_state["mascaras_generadas"]):
@@ -633,11 +637,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     "Alto (mm)": medidas.get("alto_mm", "") or "",
                 })
 
-            editor_key = (
-                f"mask_data_editor"
-                f"_{st.session_state['mask_table_widget_key']}"
-                f"_{tuple(sorted(selected_indices))}"
-            )
+            editor_key = f"mask_data_editor_{st.session_state['mask_table_widget_key']}"
             edited_df = st.data_editor(
                 pd.DataFrame(rows_data),
                 hide_index=True,
@@ -654,6 +654,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             # Sincronizar checkboxes: session state y redibujar la imagen
             new_selected = [i for i, v in enumerate(edited_df["Selección"]) if v]
             if sorted(new_selected) != sorted(selected_indices):
+                selected_indices = new_selected
                 st.session_state["mask_selected_indices"] = new_selected
                 st.rerun()
 
@@ -768,7 +769,9 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     st.session_state["mask_prompts_positivos"] = []
                     st.session_state["mask_prompts_negativos"] = []
                     st.session_state["mask_box_clicks"] = []
+                    st.session_state["mask_box_canvas"] = None
                     st.session_state["ultimo_click_mascara"] = None
+                    st.session_state["mask_prompt_canvas_key"] = st.session_state.get("mask_prompt_canvas_key", 0) + 1
                     st.session_state["mask_selected_indices"] = []
                     st.session_state["mask_table_widget_key"] += 1
                     st.rerun()

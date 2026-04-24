@@ -40,7 +40,7 @@ with col_der:
     #st.subheader("Controles")
 
     # Contenedor para mensaje de bienvenida
-    contenedor_inicial = st.empty()
+    contenedor_inicial = st.container()
     if st.session_state["step"] == 0:
         with contenedor_inicial.container():
             st.info(
@@ -79,7 +79,7 @@ with col_der:
     boton_analizar = False
 
     # Contenedor para mostrar información y mensajes de estado
-    contenedor_info = st.empty()
+    contenedor_info = st.container()
 
     # Marcador de posición para la lista de mediciones
     contenedor_lista_medidas = st.container()
