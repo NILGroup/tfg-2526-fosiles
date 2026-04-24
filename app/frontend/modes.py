@@ -395,14 +395,12 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
     draw_prompt_points(st, img_visor, ratio_escala)
 
     tipo = st.session_state.get("mask_prompt_tipo", "Positivo")
-    # Key de render del visor: cambia al variar selección o modo para evitar
-    # que el componente reutilice un alto interno obsoleto y recorte la imagen.
-    visor_key = (
-        f"{st.session_state['mask_widget_key']}"
-        f"_{st.session_state.get('mask_table_widget_key', 0)}"
-        f"_{tipo}"
-        f"_{tuple(sorted(selected_indices))}"
-    )
+    # Key independiente para la caja: puede cambiar cuando se necesita reiniciar
+    # el estado del canvas de arrastre.
+    bbox_canvas_key = f"{st.session_state['mask_widget_key']}_{tipo}"
+    # Key estable para prompts: evita remonte del componente en cada clic o
+    # al seleccionar/deseleccionar filas de la tabla.
+    prompt_canvas_key = "mask_canvas_prompts"
 
     # Instrucciones para el usuario
     with contenedor_info.container():
@@ -433,7 +431,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 4. Revisa en la tabla cada resultado con su **ancho** y **alto** en mm.
                 5. Usa **Deshacer último prompt** o **Limpiar prompts** para corregir.
 
-                **Segmentación automática (🤖 Máscaras automáticas):**
+                **Segmentación automática (Máscaras automáticas):**
                 - Calcula automáticamente las partes anatómicas del trilobite a partir de su silueta.
                 - Usa el eje principal de la máscara (PCA) para generar cajas y segmentar con SAM sin intervención manual.
                 - Alterna entre dos clasificaciones con el selector que aparece tras el cálculo:
@@ -457,7 +455,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             # Canvas HTML interactivo: click-and-drag para dibujar el rectángulo
             coords = _render_bbox_canvas(
                 st, img_visor, ancho_visor, alto_visor,
-                canvas_key=visor_key
+                canvas_key=bbox_canvas_key
             )
             if coords:
                 x1, y1, x2, y2 = coords
@@ -469,7 +467,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             # Visor de clicks para prompts positivos/negativos
             value = streamlit_image_coordinates(
                 img_visor,
-                key=f"mask_canvas_{visor_key}",
+                key=prompt_canvas_key,
                 use_column_width="always",
             )
             if value:
