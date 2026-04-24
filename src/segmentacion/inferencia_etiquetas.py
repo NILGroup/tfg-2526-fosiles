@@ -49,6 +49,21 @@ def inferir_etiqueta_por_mascara(
 		return None
 
 	try:
+		# ── 0) Restricción al cuerpo del trilobite ──────────────────────────
+		# Solo analizar la parte de la máscara que cae dentro del cuerpo.
+		# Esto evita que regiones externas distorsionen las métricas geométricas
+		# y que zonas fuera del trilobite reciban etiquetas anatómicas incorrectas.
+		intersect_bool = res_bool & body_bool
+		mask_area_total = float(res_bool.sum())
+		containment = float(intersect_bool.sum()) / (mask_area_total + 1e-8)
+
+		# Si menos del 30% de la máscara está dentro del cuerpo → no es una parte
+		if containment < 0.30 or intersect_bool.sum() < 50:
+			return None
+
+		# A partir de aquí trabajar solo con la intersección
+		res_bool = intersect_bool
+
 		# ── 1) Eje PCA del cuerpo ───────────────────────────────────────────
 		# compute_pca_axes orienta axis (cefalón en pmin), pero no fija perp.
 		# Lo orientamos hacia la derecha para mantener izq/der consistentes.
@@ -139,7 +154,7 @@ def inferir_etiqueta_por_mascara(
 
 		# --- Tórax ---
 		# Esperamos tórax céntrico, relativamente ancho y no excesivamente fino
-		if lateral_norm <= 0.55 and mask_width_frac >= 0.28:
+		if lateral_norm <= 0.40 and mask_width_frac >= 0.28:
 			band_t = max(0.0, 1.0 - abs(pos_long - 0.58) / 0.33)
 			area_bonus_t = max(0.0, 1.0 - abs(rel_area - 0.35) / 0.35)
 			edge_clip_t = float(np.clip(edge_touch / 0.12, 0.0, 1.0))
@@ -224,8 +239,8 @@ def inferir_etiqueta_por_mascara(
 		min_margin = 0.04
 		# Para pleurales relajamos umbral por mayor irregularidad geométrica
 		if best_label in {"Pleural izq.", "Pleural der."}:
-			min_confidence = 0.48
-			min_margin = 0.02
+			min_confidence = 0.44
+			min_margin = 0.01
 		if best_score < min_confidence:
 			return None
 		if margin < min_margin:
