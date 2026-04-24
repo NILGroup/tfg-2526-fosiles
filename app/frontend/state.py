@@ -26,6 +26,7 @@ _DEFAULT_STATE = {
     "mediciones": [], # Lista de mediciones realizadas
     "clicks_temp": [], # Clicks temporales para la medición en curso
     "widget_key": 0, # Clave para forzar actualización de componentes
+    "ultimo_click_medicion": None, # Último click procesado en modo medición
     "escala_ref": None, # Escala de referencia para visualización
     # --- Modo máscaras ---
     "fuerza_mostrar_indice": None,

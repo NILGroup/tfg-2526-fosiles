@@ -30,7 +30,7 @@ col_izq, col_der = st.columns([1, 1])
 # --- Columna izquierda ---
 with col_izq:
     # Contenedor para mostrar la imagen
-    contenedor_imagen = st.empty()
+    contenedor_imagen = st.container()
     # Contenedor para mostrar metadatos decodificados del nombre de archivo
     contenedor_metadatos = st.container()
 

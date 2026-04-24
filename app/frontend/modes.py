@@ -80,7 +80,7 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
         # Obtener coordenadas del clic
         value = streamlit_image_coordinates(
             img_final_visor,
-            key=f"canvas_{st.session_state['widget_key']}",
+            key=f"canvas_medicion_{st.session_state['widget_key']}",
             use_column_width="always", # la imagen se adapta al ancho del contenedor
         )
 
@@ -94,8 +94,9 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
         scale_y = img_final_visor.height / rendered_h if rendered_h else 1.0
         point = (value["x"] * scale_x, value["y"] * scale_y)
 
-        # Evitar duplicados por refresco
-        if not st.session_state["clicks_temp"] or st.session_state["clicks_temp"][-1] != point:
+        # Evitar duplicados por refresco del script sin remonte del componente
+        if st.session_state.get("ultimo_click_medicion") != point:
+            st.session_state["ultimo_click_medicion"] = point
             st.session_state["clicks_temp"].append(point)
 
             # Si ya hay dos puntos, calcular la distancia y guardar la medida
@@ -129,7 +130,6 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
 
                 # Limpiar temporales y reiniciar key para el siguiente par
                 st.session_state["clicks_temp"] = []
-                st.session_state["widget_key"] += 1
 
             st.rerun()
 
@@ -196,6 +196,9 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
             # Botón para borrar todo
             if st.button("Borrar todas", type="primary"):
                 st.session_state["mediciones"] = []
+                st.session_state["clicks_temp"] = []
+                st.session_state["ultimo_click_medicion"] = None
+                st.session_state["widget_key"] += 1
                 st.rerun()
 
 def _render_bbox_canvas(st, img_pil: Image.Image, w: int, h: int, canvas_key: str):
