@@ -7,7 +7,7 @@ como prompts, sin necesidad de puntos manuales.
 
 Dos niveles de clasificación:
   - Longitudinal: Cefalón / Tórax / Pigidio
-    - Transversal:  Pleural der. / Lóbulo axial / Pleural izq.
+    - Transversal:  Lóbulo pleural derecho / Lóbulo axial / Lóbulo pleural izquierdo
 
 Uso básico:
     from src.segmentacion.seg_partes.auto_partes import segmentar_partes
@@ -28,7 +28,7 @@ COLORS_LONG = ["#e74c3c", "#2ecc71", "#3498db"]
 
 # Fronteras fraccionales a lo largo del eje transversal
 SPLITS_TRANS = [0.0, 0.35, 0.65, 1.0]
-LABELS_TRANS = ["Pleural der.", "Lóbulo axial", "Pleural izq."]
+LABELS_TRANS = ["Lóbulo pleural derecho", "Lóbulo axial", "Lóbulo pleural izquierdo"]
 COLORS_TRANS = ["#9b59b6", "#f39c12", "#1abc9c"]
 
 DEFAULT_PADDING = 40  # píxeles de margen extra en cada caja
