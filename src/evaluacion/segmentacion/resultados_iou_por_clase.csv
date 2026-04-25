@@ -1,0 +1,141 @@
+image_id,especie,nombre_archivo,ruta_imagen,clase,clase_display,iou
+3,20151209,q97-116-1.jpg,data/20151209/q97-116-1.jpg,trilobite,Trilobite,0.8673093084697912
+3,20151209,q97-116-1.jpg,data/20151209/q97-116-1.jpg,cefalon,Cefalon,0.7432091079347422
+3,20151209,q97-116-1.jpg,data/20151209/q97-116-1.jpg,torax,Torax,0.6058279007830822
+3,20151209,q97-116-1.jpg,data/20151209/q97-116-1.jpg,pigidio,Pigidio,0.010121790063930854
+3,20151209,q97-116-1.jpg,data/20151209/q97-116-1.jpg,lobulo_axial,Lobulo axial,0.4122452028192349
+3,20151209,q97-116-1.jpg,data/20151209/q97-116-1.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.8089392723609854
+3,20151209,q97-116-1.jpg,data/20151209/q97-116-1.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.8743221769481423
+4,20151209,q98-41-1.jpg,data/20151209/q98-41-1.jpg,trilobite,Trilobite,0.44524098427936687
+4,20151209,q98-41-1.jpg,data/20151209/q98-41-1.jpg,cefalon,Cefalon,0.5995027576323446
+4,20151209,q98-41-1.jpg,data/20151209/q98-41-1.jpg,torax,Torax,0.4422537139727528
+4,20151209,q98-41-1.jpg,data/20151209/q98-41-1.jpg,pigidio,Pigidio,0.0026102644812099345
+4,20151209,q98-41-1.jpg,data/20151209/q98-41-1.jpg,lobulo_axial,Lobulo axial,0.16505160664709556
+4,20151209,q98-41-1.jpg,data/20151209/q98-41-1.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.6528314658781196
+4,20151209,q98-41-1.jpg,data/20151209/q98-41-1.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.0009143618007449731
+5,20160102,n-q139-1-1.jpg,data/20160102/n-q139-1-1.jpg,trilobite,Trilobite,0.906681849126051
+5,20160102,n-q139-1-1.jpg,data/20160102/n-q139-1-1.jpg,cefalon,Cefalon,0.8614392911311567
+5,20160102,n-q139-1-1.jpg,data/20160102/n-q139-1-1.jpg,torax,Torax,0.7943252880789775
+5,20160102,n-q139-1-1.jpg,data/20160102/n-q139-1-1.jpg,pigidio,Pigidio,0.48995884653976474
+5,20160102,n-q139-1-1.jpg,data/20160102/n-q139-1-1.jpg,lobulo_axial,Lobulo axial,0.41814641980546047
+5,20160102,n-q139-1-1.jpg,data/20160102/n-q139-1-1.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.8079763833553394
+5,20160102,n-q139-1-1.jpg,data/20160102/n-q139-1-1.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.823144801796769
+6,duyunaspis,q35a68m-500-1.jpg,data/duyunaspis/q35a6[8m]-500-1.jpg,trilobite,Trilobite,0.6957724592390838
+6,duyunaspis,q35a68m-500-1.jpg,data/duyunaspis/q35a6[8m]-500-1.jpg,cefalon,Cefalon,0.0
+6,duyunaspis,q35a68m-500-1.jpg,data/duyunaspis/q35a6[8m]-500-1.jpg,torax,Torax,0.48206850755890324
+6,duyunaspis,q35a68m-500-1.jpg,data/duyunaspis/q35a6[8m]-500-1.jpg,pigidio,Pigidio,0.19827531545241264
+6,duyunaspis,q35a68m-500-1.jpg,data/duyunaspis/q35a6[8m]-500-1.jpg,lobulo_axial,Lobulo axial,0.5807943798973251
+6,duyunaspis,q35a68m-500-1.jpg,data/duyunaspis/q35a6[8m]-500-1.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.45147217365560466
+6,duyunaspis,q35a68m-500-1.jpg,data/duyunaspis/q35a6[8m]-500-1.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.6555886199258053
+7,duyunaspis,q52-2964.jpg,data/duyunaspis/q52-2964.jpg,trilobite,Trilobite,0.9180820519364512
+7,duyunaspis,q52-2964.jpg,data/duyunaspis/q52-2964.jpg,cefalon,Cefalon,0.756247461757141
+7,duyunaspis,q52-2964.jpg,data/duyunaspis/q52-2964.jpg,torax,Torax,0.858851332849166
+7,duyunaspis,q52-2964.jpg,data/duyunaspis/q52-2964.jpg,pigidio,Pigidio,0.2205357959220993
+7,duyunaspis,q52-2964.jpg,data/duyunaspis/q52-2964.jpg,lobulo_axial,Lobulo axial,0.8782951184036346
+7,duyunaspis,q52-2964.jpg,data/duyunaspis/q52-2964.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.8503473815297896
+7,duyunaspis,q52-2964.jpg,data/duyunaspis/q52-2964.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.9467768692391507
+25,duyunaspis,qm33-841-a1.jpg,data/duyunaspis/qm33-841-a1.jpg,trilobite,Trilobite,0.9373644512988578
+25,duyunaspis,qm33-841-a1.jpg,data/duyunaspis/qm33-841-a1.jpg,cefalon,Cefalon,0.8066769523684469
+25,duyunaspis,qm33-841-a1.jpg,data/duyunaspis/qm33-841-a1.jpg,torax,Torax,0.8241419488360597
+25,duyunaspis,qm33-841-a1.jpg,data/duyunaspis/qm33-841-a1.jpg,pigidio,Pigidio,0.18758102395490842
+25,duyunaspis,qm33-841-a1.jpg,data/duyunaspis/qm33-841-a1.jpg,lobulo_axial,Lobulo axial,0.7008623207341255
+25,duyunaspis,qm33-841-a1.jpg,data/duyunaspis/qm33-841-a1.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.8836113094988026
+25,duyunaspis,qm33-841-a1.jpg,data/duyunaspis/qm33-841-a1.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.7854568443081573
+26,nangaops,q221-61.jpg,data/nangaops/q221-61.jpg,trilobite,Trilobite,0.8617992031396893
+26,nangaops,q221-61.jpg,data/nangaops/q221-61.jpg,cefalon,Cefalon,0.6686850078551657
+26,nangaops,q221-61.jpg,data/nangaops/q221-61.jpg,torax,Torax,0.7499341715489435
+26,nangaops,q221-61.jpg,data/nangaops/q221-61.jpg,pigidio,Pigidio,0.2743475493316359
+26,nangaops,q221-61.jpg,data/nangaops/q221-61.jpg,lobulo_axial,Lobulo axial,0.8491345737775855
+26,nangaops,q221-61.jpg,data/nangaops/q221-61.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.9203401610858989
+26,nangaops,q221-61.jpg,data/nangaops/q221-61.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.9407772158637211
+27,protoryctocephalus,q52-453.jpg,data/protoryctocephalus/q52-453.jpg,trilobite,Trilobite,0.8876868301529377
+27,protoryctocephalus,q52-453.jpg,data/protoryctocephalus/q52-453.jpg,cefalon,Cefalon,0.8991568568729987
+27,protoryctocephalus,q52-453.jpg,data/protoryctocephalus/q52-453.jpg,torax,Torax,0.5704821688913062
+27,protoryctocephalus,q52-453.jpg,data/protoryctocephalus/q52-453.jpg,pigidio,Pigidio,0.5065414072161594
+27,protoryctocephalus,q52-453.jpg,data/protoryctocephalus/q52-453.jpg,lobulo_axial,Lobulo axial,0.9245901422252827
+27,protoryctocephalus,q52-453.jpg,data/protoryctocephalus/q52-453.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.5703713474448602
+27,protoryctocephalus,q52-453.jpg,data/protoryctocephalus/q52-453.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.9012540603598258
+28,protoryctocephalus,q52-2484-1.jpg,data/protoryctocephalus/q52-2484-1.jpg,trilobite,Trilobite,0.815647262442119
+28,protoryctocephalus,q52-2484-1.jpg,data/protoryctocephalus/q52-2484-1.jpg,cefalon,Cefalon,0.8418459638833153
+28,protoryctocephalus,q52-2484-1.jpg,data/protoryctocephalus/q52-2484-1.jpg,torax,Torax,0.8250267097723079
+28,protoryctocephalus,q52-2484-1.jpg,data/protoryctocephalus/q52-2484-1.jpg,pigidio,Pigidio,0.2332290778125296
+28,protoryctocephalus,q52-2484-1.jpg,data/protoryctocephalus/q52-2484-1.jpg,lobulo_axial,Lobulo axial,0.3691820386461817
+28,protoryctocephalus,q52-2484-1.jpg,data/protoryctocephalus/q52-2484-1.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.7574670131101199
+28,protoryctocephalus,q52-2484-1.jpg,data/protoryctocephalus/q52-2484-1.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.8865439511762969
+29,protoryctocephalus,qm2328.jpg,data/protoryctocephalus/qm2328.jpg,trilobite,Trilobite,0.8139174766049767
+29,protoryctocephalus,qm2328.jpg,data/protoryctocephalus/qm2328.jpg,cefalon,Cefalon,0.8076268387490155
+29,protoryctocephalus,qm2328.jpg,data/protoryctocephalus/qm2328.jpg,torax,Torax,0.6975731578328829
+29,protoryctocephalus,qm2328.jpg,data/protoryctocephalus/qm2328.jpg,pigidio,Pigidio,0.28400186066482985
+29,protoryctocephalus,qm2328.jpg,data/protoryctocephalus/qm2328.jpg,lobulo_axial,Lobulo axial,0.2819682586405671
+29,protoryctocephalus,qm2328.jpg,data/protoryctocephalus/qm2328.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.4453519048244772
+29,protoryctocephalus,qm2328.jpg,data/protoryctocephalus/qm2328.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.5047613675406524
+47,20151209,q143-27-1.jpg,data/20151209/q143-27-1.jpg,trilobite,Trilobite,0.9110411278233363
+47,20151209,q143-27-1.jpg,data/20151209/q143-27-1.jpg,cefalon,Cefalon,0.49101348347903395
+47,20151209,q143-27-1.jpg,data/20151209/q143-27-1.jpg,torax,Torax,0.7180702127370845
+47,20151209,q143-27-1.jpg,data/20151209/q143-27-1.jpg,pigidio,Pigidio,0.38601346987729496
+47,20151209,q143-27-1.jpg,data/20151209/q143-27-1.jpg,lobulo_axial,Lobulo axial,0.6331130559028398
+47,20151209,q143-27-1.jpg,data/20151209/q143-27-1.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.8575848708986968
+47,20151209,q143-27-1.jpg,data/20151209/q143-27-1.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.813896718754276
+48,20160102,n-q141-1-1.jpg,data/20160102/n-q141-1-1.jpg,trilobite,Trilobite,0.728812549669457
+48,20160102,n-q141-1-1.jpg,data/20160102/n-q141-1-1.jpg,cefalon,Cefalon,0.19026000185936967
+48,20160102,n-q141-1-1.jpg,data/20160102/n-q141-1-1.jpg,torax,Torax,0.5093309534734993
+48,20160102,n-q141-1-1.jpg,data/20160102/n-q141-1-1.jpg,pigidio,Pigidio,0.0
+48,20160102,n-q141-1-1.jpg,data/20160102/n-q141-1-1.jpg,lobulo_axial,Lobulo axial,0.13027161951135538
+48,20160102,n-q141-1-1.jpg,data/20160102/n-q141-1-1.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.3141050054764225
+48,20160102,n-q141-1-1.jpg,data/20160102/n-q141-1-1.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.00019819844448393226
+49,duyunaspis,q51-2382-1.jpg,data/duyunaspis/q51-2382-1.jpg,trilobite,Trilobite,0.9252824035900481
+49,duyunaspis,q51-2382-1.jpg,data/duyunaspis/q51-2382-1.jpg,cefalon,Cefalon,0.6647561619991919
+49,duyunaspis,q51-2382-1.jpg,data/duyunaspis/q51-2382-1.jpg,torax,Torax,0.8152002722987902
+49,duyunaspis,q51-2382-1.jpg,data/duyunaspis/q51-2382-1.jpg,pigidio,Pigidio,0.51730379492257
+49,duyunaspis,q51-2382-1.jpg,data/duyunaspis/q51-2382-1.jpg,lobulo_axial,Lobulo axial,0.877976382823536
+49,duyunaspis,q51-2382-1.jpg,data/duyunaspis/q51-2382-1.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.8465877536772289
+49,duyunaspis,q51-2382-1.jpg,data/duyunaspis/q51-2382-1.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.8470273358324008
+50,nangaops,q51-2551.jpg,data/nangaops/q51-2551.jpg,trilobite,Trilobite,0.9027595813568255
+50,nangaops,q51-2551.jpg,data/nangaops/q51-2551.jpg,cefalon,Cefalon,0.7614610399307111
+50,nangaops,q51-2551.jpg,data/nangaops/q51-2551.jpg,torax,Torax,0.8666395438581797
+50,nangaops,q51-2551.jpg,data/nangaops/q51-2551.jpg,pigidio,Pigidio,0.0030378842030021444
+50,nangaops,q51-2551.jpg,data/nangaops/q51-2551.jpg,lobulo_axial,Lobulo axial,0.8857984293193717
+50,nangaops,q51-2551.jpg,data/nangaops/q51-2551.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.8566987677664365
+50,nangaops,q51-2551.jpg,data/nangaops/q51-2551.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.9111802289058789
+51,protoryctocephalus,q51-237.jpg,data/protoryctocephalus/q51-237.jpg,trilobite,Trilobite,0.8724649135363889
+51,protoryctocephalus,q51-237.jpg,data/protoryctocephalus/q51-237.jpg,cefalon,Cefalon,0.8917371162631826
+51,protoryctocephalus,q51-237.jpg,data/protoryctocephalus/q51-237.jpg,torax,Torax,0.8431834220401918
+51,protoryctocephalus,q51-237.jpg,data/protoryctocephalus/q51-237.jpg,pigidio,Pigidio,0.7436048428887737
+51,protoryctocephalus,q51-237.jpg,data/protoryctocephalus/q51-237.jpg,lobulo_axial,Lobulo axial,0.39481757317331995
+51,protoryctocephalus,q51-237.jpg,data/protoryctocephalus/q51-237.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.8676748128718572
+51,protoryctocephalus,q51-237.jpg,data/protoryctocephalus/q51-237.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.9292520737643107
+58,20151209,q142-26-1.jpg,data/20151209/q142-26-1.jpg,trilobite,Trilobite,0.6153719152738256
+58,20151209,q142-26-1.jpg,data/20151209/q142-26-1.jpg,cefalon,Cefalon,0.6348636728147554
+58,20151209,q142-26-1.jpg,data/20151209/q142-26-1.jpg,torax,Torax,0.7700455032870677
+58,20151209,q142-26-1.jpg,data/20151209/q142-26-1.jpg,pigidio,Pigidio,0.37005042819204487
+58,20151209,q142-26-1.jpg,data/20151209/q142-26-1.jpg,lobulo_axial,Lobulo axial,0.2807398015691354
+58,20151209,q142-26-1.jpg,data/20151209/q142-26-1.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.7919159586773563
+58,20151209,q142-26-1.jpg,data/20151209/q142-26-1.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.7969688028416764
+59,duyunaspis,qm595-1.jpg,data/duyunaspis/qm595-1.jpg,trilobite,Trilobite,0.9049920804581151
+59,duyunaspis,qm595-1.jpg,data/duyunaspis/qm595-1.jpg,cefalon,Cefalon,0.8359935659490225
+59,duyunaspis,qm595-1.jpg,data/duyunaspis/qm595-1.jpg,torax,Torax,0.7808099742796112
+59,duyunaspis,qm595-1.jpg,data/duyunaspis/qm595-1.jpg,pigidio,Pigidio,0.5115919629057187
+59,duyunaspis,qm595-1.jpg,data/duyunaspis/qm595-1.jpg,lobulo_axial,Lobulo axial,0.43758155134764304
+59,duyunaspis,qm595-1.jpg,data/duyunaspis/qm595-1.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.44911297852474324
+59,duyunaspis,qm595-1.jpg,data/duyunaspis/qm595-1.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.0
+60,nangaops,q4-246.jpg,data/nangaops/q4-246.jpg,trilobite,Trilobite,0.9264569075286218
+60,nangaops,q4-246.jpg,data/nangaops/q4-246.jpg,cefalon,Cefalon,0.7178140267648516
+60,nangaops,q4-246.jpg,data/nangaops/q4-246.jpg,torax,Torax,0.8401082908203186
+60,nangaops,q4-246.jpg,data/nangaops/q4-246.jpg,pigidio,Pigidio,0.16935752820009808
+60,nangaops,q4-246.jpg,data/nangaops/q4-246.jpg,lobulo_axial,Lobulo axial,0.2923804674999161
+60,nangaops,q4-246.jpg,data/nangaops/q4-246.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.9169559461986355
+60,nangaops,q4-246.jpg,data/nangaops/q4-246.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.6739880265481648
+61,protoryctocephalus,q52-1868-1.jpg,data/protoryctocephalus/q52-1868-1.jpg,trilobite,Trilobite,0.9361523180077036
+61,protoryctocephalus,q52-1868-1.jpg,data/protoryctocephalus/q52-1868-1.jpg,cefalon,Cefalon,0.8746694220847725
+61,protoryctocephalus,q52-1868-1.jpg,data/protoryctocephalus/q52-1868-1.jpg,torax,Torax,0.8911699300320008
+61,protoryctocephalus,q52-1868-1.jpg,data/protoryctocephalus/q52-1868-1.jpg,pigidio,Pigidio,0.27247519369308143
+61,protoryctocephalus,q52-1868-1.jpg,data/protoryctocephalus/q52-1868-1.jpg,lobulo_axial,Lobulo axial,0.35583224528670815
+61,protoryctocephalus,q52-1868-1.jpg,data/protoryctocephalus/q52-1868-1.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.6513681563780398
+61,protoryctocephalus,q52-1868-1.jpg,data/protoryctocephalus/q52-1868-1.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.6109592868430933
+62,protoryctocephalus,qm761.jpg,data/protoryctocephalus/qm761.jpg,trilobite,Trilobite,0.6017744932132587
+62,protoryctocephalus,qm761.jpg,data/protoryctocephalus/qm761.jpg,cefalon,Cefalon,0.17016557757016462
+62,protoryctocephalus,qm761.jpg,data/protoryctocephalus/qm761.jpg,torax,Torax,0.48398308878388463
+62,protoryctocephalus,qm761.jpg,data/protoryctocephalus/qm761.jpg,pigidio,Pigidio,0.0
+62,protoryctocephalus,qm761.jpg,data/protoryctocephalus/qm761.jpg,lobulo_axial,Lobulo axial,0.36290991733445094
+62,protoryctocephalus,qm761.jpg,data/protoryctocephalus/qm761.jpg,lobulo_pleural_derecho,Lobulo pleural derecho,0.2737766663108617
+62,protoryctocephalus,qm761.jpg,data/protoryctocephalus/qm761.jpg,lobulo_pleural_izquierdo,Lobulo pleural izquierdo,0.0008839823404436989
