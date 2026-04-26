@@ -20,9 +20,9 @@ def _build_error_rgb(mask_gt: np.ndarray, mask_pred: np.ndarray) -> np.ndarray:
     fp = np.logical_and(pred, ~gt)
     fn = np.logical_and(~pred, gt)
 
-    comp[tp] = [0, 255, 0]
-    comp[fp] = [255, 0, 0]
-    comp[fn] = [0, 0, 255]
+    comp[tp] = [140, 191, 133]
+    comp[fp] = [203, 82, 84]
+    comp[fn] = [78, 121, 167]
     return comp
 
 
@@ -39,7 +39,7 @@ def mostrar_comparacion_clase(
 
     # Mezcla explicita para asegurar que la superposicion se vea en cualquier backend.
     overlay = image_rgb.astype(np.float32).copy()
-    alpha = 0.55
+    alpha = 0.70
     overlay[mask_err] = (1.0 - alpha) * overlay[mask_err] + alpha * comp[mask_err].astype(np.float32)
     overlay = np.clip(overlay, 0, 255).astype(np.uint8)
 
