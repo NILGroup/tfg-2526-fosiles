@@ -228,6 +228,71 @@ def _draw_scale_from_marks(
 
     return True
 
+def _draw_scalebar(
+    img: Image.Image,
+    ratio_px_mm: float,
+    ratio_escala: float,
+    margin: int = 18,
+    bar_height: int = 10,
+) -> None:
+    """Dibuja una barra de escala cartográfica (segmentos alternos negro/blanco)
+    en la esquina inferior derecha de la imagen."""
+    w, h = img.size
+    px_per_mm = ratio_px_mm * ratio_escala
+
+    # Mayor valor "bonito" cuya barra quepa en el 60% del ancho del visor
+    max_bar_px = int(w * 0.60)
+    scale_mm = 0.5
+    for nice in [200, 100, 50, 20, 10, 5, 2, 1, 0.5]:
+        if int(round(nice * px_per_mm)) <= max_bar_px:
+            scale_mm = nice
+            break
+
+    bar_px = int(round(scale_mm * px_per_mm))
+    if bar_px < 12:
+        return
+
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.load_default(size=14)
+    tick_h = 4
+    font_h  = 16  # altura aproximada del texto a tamaño 14
+
+    # Anclar etiqueta total al borde derecho
+    total_label = f"{int(scale_mm)} mm"
+    label_w = int(draw.textlength(total_label, font=font))
+    x1 = w - label_w - 6       # borde derecho: etiqueta pegada al margen derecho
+    x0 = x1 - bar_px
+
+    # Anclar barra al borde inferior
+    ty = h - 2                  # base del texto
+    y1 = ty - font_h - tick_h - 2
+    y0 = y1 - bar_height
+
+    # Fondo negro desde la barra hasta el borde inferior/derecho
+    draw.rectangle([max(0, x0 - 4), max(0, y0 - tick_h - 2), w, h], fill="black")
+
+    # 4 segmentos alternos negro/blanco
+    n_segs = 4
+    for i in range(n_segs):
+        sx0 = int(round(x0 + i * bar_px / n_segs))
+        sx1 = int(round(x0 + (i + 1) * bar_px / n_segs))
+        draw.rectangle([sx0, y0, sx1, y1], fill="black" if i % 2 == 0 else "white")
+
+    # Borde exterior blanco
+    draw.rectangle([x0, y0, x1, y1], outline="white", width=1)
+
+    # Ticks y etiquetas en 0, 1mm, 5mm y total
+    milestones = [m for m in [0, 1, 5, scale_mm] if m <= scale_mm]
+    for m in milestones:
+        tx = int(round(x0 + m * px_per_mm))
+        draw.line([(tx, y0 - tick_h), (tx, y0)], fill="white", width=1)
+        draw.line([(tx, y1), (tx, y1 + tick_h)], fill="white", width=1)
+        if m == scale_mm:
+            draw.text((tx + label_w // 2, ty), total_label, fill="white", font=font, anchor="mb")
+        else:
+            draw.text((tx, ty), str(int(m)), fill="white", font=font, anchor="mb")
+
+
 # ----------------------------
 # ---- FUNCIONES PÚBLICAS ----
 # ----------------------------
@@ -362,7 +427,11 @@ def build_viewer_image(
     # Dibuja los clicks temporales sobre la imagen
     _draw_temp_clicks(img_visor, clicks_temp)
     
-    # Solo se dibuja la escala si hay marcas detectadas en la regla.
+    # Indicador sobre las marcas detectadas de la regla
     _draw_scale_from_marks(img_visor, escala_ref, ratio_escala)
+
+    # Barra de escala cartográfica en esquina inferior derecha
+    if ratio_px_mm:
+        _draw_scalebar(img_visor, ratio_px_mm, ratio_escala)
 
     return img_visor, ratio_escala, alto_visor

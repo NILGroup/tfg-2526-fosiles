@@ -1,0 +1,86 @@
+% Diagrama de secuencia / flujo de datos
+% Preámbulo necesario:
+%   \usepackage{tikz}
+%   \usetikzlibrary{arrows.meta, positioning, calc}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  lf/.style={font=\small\bfseries},
+  arr/.style={-{Stealth[length=5pt]}, thick},
+  rarr/.style={{Stealth[length=5pt]}-, thick, dashed},
+  note/.style={font=\footnotesize, midway, fill=white, inner sep=2pt},
+  grp/.style={draw=gray!40, fill=gray!8, rounded corners=4pt,
+              inner xsep=4pt, inner ysep=3pt, font=\footnotesize\itshape},
+  every node/.style={font=\small},
+]
+
+%% ── Lifelines (cabeceras) ────────────────────────────────────────────
+\def\colA{0}    % Usuario
+\def\colB{3.5}  % Frontend
+\def\colC{7.5}  % Backend
+\def\colD{11.5} % SAM / YOLO
+\def\colE{15}   % Medidor
+
+\foreach \x/\lbl in {
+  \colA/Usuario,
+  \colB/Frontend,
+  \colC/{Backend (FastAPI)},
+  \colD/{SAM / YOLO},
+  \colE/Medidor
+}{
+  \node[lf, rectangle, draw, rounded corners=3pt,
+        minimum width=2.6cm, minimum height=0.7cm,
+        fill=white] at (\x, 0) {\lbl};
+  \draw[gray!50, thick, dashed] (\x, -0.35) -- (\x, -14.8);
+}
+
+%% ─── [1] SUBIDA DE IMAGEN ────────────────────────────────────────────
+\node[grp] at (-1.5, -0.9) {1. Carga};
+\draw[arr]  (\colA,-1.1) -- node[note,above]{sube imagen} (\colB,-1.1);
+\draw[rarr] (\colB,-1.5) -- node[note,above]{imagen cargada} (\colA,-1.5);
+
+%% ─── [2] DETECCIÓN DE REGLA ──────────────────────────────────────────
+\node[grp] at (-1.5, -2.2) {2. Regla};
+\draw[arr]  (\colA,-2.4) -- node[note,above]{\texttt{POST /procesar-regla/}} (\colB,-2.4);
+\draw[arr]  (\colB,-2.8) -- node[note,above]{imagen + fichero} (\colC,-2.8);
+\draw[arr]  (\colC,-3.2) -- node[note,above]{detectar\_regla()} (\colD,-3.2);
+\draw[rarr] (\colD,-3.6) -- node[note,above]{ratio px/mm} (\colC,-3.6);
+\draw[rarr] (\colC,-4.0) -- node[note,above]{ratio, img\_regla} (\colB,-4.0);
+\draw[rarr] (\colB,-4.4) -- node[note,above]{ratio px/mm mostrado} (\colA,-4.4);
+
+%% ─── [3] SEGMENTACIÓN DEL TRILOBITE ─────────────────────────────────
+\node[grp] at (-1.5, -5.0) {3. Trilobite};
+\draw[arr]  (\colA,-5.2) -- node[note,above]{\texttt{POST /segmentar-trilobite/}} (\colB,-5.2);
+\draw[arr]  (\colB,-5.6) -- node[note,above]{imagen + px\_mm} (\colC,-5.6);
+\draw[arr]  (\colC,-6.0) -- node[note,above]{segment()} (\colD,-6.0);
+\draw[rarr] (\colD,-6.4) -- node[note,above]{máscara + bbox} (\colC,-6.4);
+\draw[rarr] (\colC,-6.8) -- node[note,above]{máscara, bbox, img} (\colB,-6.8);
+\draw[rarr] (\colB,-7.2) -- node[note,above]{imagen segmentada} (\colA,-7.2);
+
+%% ─── [4] MÁSCARA MANUAL (prompts / caja) ────────────────────────────
+\node[grp] at (-1.5, -7.8) {4. Máscara manual};
+\draw[arr]  (\colA,-8.0) -- node[note,above]{click / caja} (\colB,-8.0);
+\draw[arr]  (\colB,-8.4) -- node[note,above]{\texttt{POST /segmentar-punto/}} (\colC,-8.4);
+\draw[arr]  (\colC,-8.8) -- node[note,above]{predict(points/box)} (\colD,-8.8);
+\draw[rarr] (\colD,-9.2) -- node[note,above]{máscara} (\colC,-9.2);
+\draw[arr]  (\colC,-9.6) -- node[note,above]{calcular\_medidas()} (\colE,-9.6);
+\draw[rarr] (\colE,-10.0)-- node[note,above]{ancho, alto mm} (\colC,-10.0);
+\draw[rarr] (\colC,-10.4)-- node[note,above]{máscara + medidas} (\colB,-10.4);
+\draw[rarr] (\colB,-10.8)-- node[note,above]{tabla actualizada} (\colA,-10.8);
+
+%% ─── [5] MÁSCARAS AUTOMÁTICAS ────────────────────────────────────────
+\node[grp] at (-1.5, -11.4) {5. Auto-partes};
+\draw[arr]  (\colA,-11.6) -- node[note,above]{«Máscaras automáticas»} (\colB,-11.6);
+\draw[arr]  (\colB,-12.0) -- node[note,above]{\texttt{POST /segmentar-partes-automatico/}} (\colC,-12.0);
+\draw[arr]  (\colC,-12.4) -- node[note,above]{PCA + cajas $\rightarrow$ predict() $\times 6$} (\colD,-12.4);
+\draw[rarr] (\colD,-12.8) -- node[note,above]{6 máscaras} (\colC,-12.8);
+\draw[arr]  (\colC,-13.2) -- node[note,above]{calcular\_medidas() $\times 6$} (\colE,-13.2);
+\draw[rarr] (\colE,-13.6) -- node[note,above]{medidas por parte} (\colC,-13.6);
+\draw[rarr] (\colC,-14.0) -- node[note,above]{6 partes (img + mask + medidas)} (\colB,-14.0);
+\draw[rarr] (\colB,-14.4) -- node[note,above]{overlay + tabla de máscaras} (\colA,-14.4);
+
+\end{tikzpicture}
+\caption{Diagrama de secuencia: flujo de datos durante las operaciones principales de la aplicación.}
+\label{fig:secuencia}
+\end{figure}

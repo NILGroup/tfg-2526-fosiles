@@ -1,0 +1,128 @@
+% Diagrama de flujo de datos — incluir con \input{}
+% Preámbulo necesario:
+%   \usepackage{tikz}
+%   \usetikzlibrary{arrows.meta, positioning, fit, backgrounds, calc}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  procbox/.style={
+    rectangle, rounded corners=5pt, draw=gray!60, thick,
+    align=center, minimum width=5.5cm, font=\small,
+    fill=white, inner sep=8pt
+  },
+  smallbox/.style={
+    rectangle, rounded corners=4pt, draw=gray!50,
+    align=center, font=\footnotesize,
+    fill=gray!10, inner sep=5pt, minimum width=4.5cm
+  },
+  layer/.style={
+    rectangle, rounded corners=8pt, draw=gray!50, thick,
+    inner xsep=10pt, inner ysep=10pt
+  },
+  arr/.style={-{Stealth[length=6pt]}, thick},
+  note/.style={font=\footnotesize, fill=white, inner sep=2pt, align=center},
+]
+
+%% ── IMAGEN ORIGINAL ───────────────────────────────────────────────────
+\node[font=\small\bfseries] (img) at (0, 0) {imagen original};
+
+%% ── ① DETECTAR ESCALA ─────────────────────────────────────────────────
+\node[procbox, fill=blue!8] (op1) at (0, -1.4) {
+  \textbf{\textcircled{\scriptsize 1} Detectar escala}\\
+  SAM + Analizador
+};
+
+%% ── ② SEGMENTAR TRILOBITE ─────────────────────────────────────────────
+\node[procbox, fill=blue!8] (op2) at (0, -3.4) {
+  \textbf{\textcircled{\scriptsize 2} Segmentar trilobite}\\
+  SAM + Medidor
+};
+
+%% ── PUNTO DE BIFURCACIÓN ──────────────────────────────────────────────
+\coordinate (fork) at (0, -5.0);
+
+%% ── ③ MÁSCARA MANUAL ─────────────────────────────────────────────────
+\node[font=\small\bfseries] (t3h) at (-3.8, -5.85)
+  {\textbf{\textcircled{\scriptsize 3} Máscara manual}};
+\node[font=\small, align=center, below=0.12cm of t3h] (t3c)
+  {prompts / caja \\ SAM + Medidor};
+\node[smallbox, below=0.28cm of t3c] (t3s)
+  {Clasificación anatómica\\ {\footnotesize (PCA + heurísticas)}};
+
+\begin{scope}[on background layer]
+  \node[layer, fill=green!5, fit=(t3h)(t3c)(t3s)] (op3) {};
+\end{scope}
+
+%% ── ④ MÁSCARAS AUTOMÁTICAS ────────────────────────────────────────────
+\node[font=\small\bfseries] (t4h) at (3.8, -5.85)
+  {\textbf{\textcircled{\scriptsize 4} Máscaras automáticas}};
+\node[font=\small, align=center, below=0.12cm of t4h] (t4c)
+  {PCA $\rightarrow$ 6 cajas\\SAM$\times$6 + Medidor$\times$6\\etiquetas predefinidas};
+
+\begin{scope}[on background layer]
+  \node[layer, fill=green!5, fit=(t4h)(t4c)] (op4) {};
+\end{scope}
+
+%% ── PUNTO DE CONVERGENCIA ─────────────────────────────────────────────
+\coordinate (merge) at (0, -9.6);
+
+%% ── ESTADO DE SESIÓN ──────────────────────────────────────────────────
+\node[procbox, fill=yellow!15] (estado) at (0, -10.9) {
+  \textbf{Estado de sesión}\\
+  \texttt{saves/*.json}
+};
+
+%% ── VISUALIZACIÓN ─────────────────────────────────────────────────────
+\node[procbox, fill=orange!10] (viz) at (0, -12.6) {
+  \textbf{Visualización}\\
+  Visor \enspace$|$\enspace Tabla \enspace$|$\enspace Export
+};
+
+%% ── USUARIO ───────────────────────────────────────────────────────────
+\node[font=\small\bfseries] (usuario) at (0, -14.0) {USUARIO};
+
+%% ── FLECHAS ───────────────────────────────────────────────────────────
+
+% imagen → ①
+\draw[arr] (img.south) -- (op1.north);
+
+% ① → ②
+\draw[arr] (op1.south) --
+  node[note, right]{ratio px/mm}
+  (op2.north);
+
+% ② → bifurcación (sin cabeza de flecha en el punto de bifurcación)
+\draw (op2.south) --
+  node[note, right, align=left]{ratio px/mm\\máscara trilobite\\bbox + medidas mm}
+  (fork);
+
+% bifurcación → ③ y ④
+\draw[arr] (fork) -| (op3.north);
+\draw[arr] (fork) -| (op4.north);
+
+% ③ → convergencia
+\draw (op3.south) |-
+  node[note, left, pos=0.18, align=right]{máscara + etiqueta\\+ medidas mm}
+  (merge);
+
+% ④ → convergencia
+\draw (op4.south) |-
+  node[note, right, pos=0.18, align=left]{6 máscaras + etiquetas\\+ medidas mm}
+  (merge);
+
+% convergencia → estado
+\draw[arr] (merge) -- (estado.north);
+
+% estado → visualización
+\draw[arr] (estado.south) -- (viz.north);
+
+% visualización → usuario
+\draw[arr] (viz.south) --
+  node[note, right]{CSV / JSON}
+  (usuario.north);
+
+\end{tikzpicture}
+\caption{Flujo de datos de la aplicación durante las operaciones principales.}
+\label{fig:flujo}
+\end{figure}
