@@ -38,7 +38,7 @@ _OVERLAY_COLORS = [
     ]
 
 # Versión de build para forzar recarga del iframe del componente cuando cambia JS.
-_CANVAS_BUILD = "20260426_03"
+_CANVAS_BUILD = "20260426_06"
 
 # Ruta para componente de dibujo de cajas (modo máscara)
 _BBOX_CANVAS_DIR = os.path.join(os.path.dirname(__file__), "bbox_canvas")
@@ -431,18 +431,14 @@ def _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indic
     st.session_state["ultimo_click_mascara"] = None
     st.session_state["mask_prompt_canvas_key"] = st.session_state.get("mask_prompt_canvas_key", 0) + 1
     st.session_state["mask_widget_key"] += 1
-    st.session_state["fuerza_mostrar_indice"] = idx
+    # Mostrar inmediatamente la máscara recién generada/actualizada.
+    st.session_state["mask_selected_indices"] = [idx]
 
 def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contenedor_lista_medidas, ancho_visor: int) -> None:
     """Interfaz para el modo máscara."""
 
     if "mask_table_widget_key" not in st.session_state:
         st.session_state["mask_table_widget_key"] = 0
-
-    # Recuperar selección activa (si existe) antes de dibujar la imagen
-    if st.session_state.get("fuerza_mostrar_indice") is not None:
-        st.session_state["mask_selected_indices"] = [st.session_state["fuerza_mostrar_indice"]]
-        del st.session_state["fuerza_mostrar_indice"]
 
     n_mascaras = len(st.session_state.get("mascaras_generadas", []))
     selected_indices = [
@@ -457,8 +453,15 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
     # tipo se lee antes de renderizar el radio (session_state persiste entre reruns)
     tipo = st.session_state.get("mask_prompt_tipo", "Positivo")
 
-    # El modo edición se activa automáticamente cuando hay exactamente una máscara seleccionada
-    edit_mode_mask = seleccion_indice >= 0
+    # En modo máscaras priorizamos flujo rápido de prompts/cajas:
+    # la edición interactiva solo se activa de forma explícita con toggle.
+    if st.session_state.get("_prev_sel_edit") != seleccion_indice:
+        st.session_state["mask_edit_mode_manual"] = False
+    edit_mode_mask = bool(
+        st.session_state.get("mask_edit_mode_manual", False)
+        and seleccion_indice >= 0
+        and tipo != "Caja"
+    )
 
     # Resetear el último resultado de edición al cambiar de máscara (evita que el mismo
     # valor en otra máscara sea ignorado por la comparación de deduplicación)
@@ -607,8 +610,9 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 3. Pulsa **Generar máscara** para ejecutar la segmentación y obtener medidas.
                 4. Revisa en la tabla cada resultado con su **ancho** y **alto** en mm.
                 5. Usa **Deshacer último prompt** o **Eliminar prompts** para corregir.
-                6. Selecciona una máscara en la tabla para editar directamente sus líneas de medición
-                   o redimensionar/mover su caja de segmentación. Deselecciónala para volver a añadir prompts.
+                6. Puedes seleccionar máscaras en la tabla para visualizarlas y gestionar etiquetas/borrado.
+                7. Activa **Editar medidas de la máscara seleccionada** cuando quieras ajustar líneas.
+                   Desactívalo para volver al flujo rápido de prompts/cajas.
 
                 **Segmentación automática (Máscaras automáticas):**
                 - Calcula automáticamente las partes anatómicas del trilobite a partir de su silueta.
@@ -619,6 +623,16 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 - Requiere haber segmentado previamente el trilobite completo.
                 """
             )
+
+        st.toggle(
+            "✎ Editar medidas de la máscara seleccionada",
+            key="mask_edit_mode_manual",
+            disabled=(seleccion_indice < 0),
+            help=(
+                "Activa para arrastrar líneas de medición de una única máscara seleccionada. "
+                "Desactiva para seguir añadiendo cajas/prompts."
+            ),
+        )
 
     with contenedor_imagen:
         if edit_mode_mask:
@@ -727,19 +741,10 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 positivos = st.session_state.get("mask_prompts_positivos", [])
                 negativos = st.session_state.get("mask_prompts_negativos", [])
 
-                # En modo edición (máscara seleccionada) usar la caja editada de la máscara.
-                # Sin máscara seleccionada, usar la caja prompt del canvas.
+                # Flujo de caja/prompts independiente de la selección de tabla:
+                # no forzar actualización de la fila seleccionada solo por estar seleccionada.
                 idx_actualizar = None
-                if edit_mode_mask:
-                    box = None
-                    if entrada_sel and entrada_sel.get("box"):
-                        box = entrada_sel["box"]
-                        idx_actualizar = seleccion_indice
-                else:
-                    box = st.session_state.get("mask_box_canvas")
-                    if box is None and entrada_sel and entrada_sel.get("box") and not entrada_sel.get("img"):
-                        box = entrada_sel["box"]
-                        idx_actualizar = seleccion_indice
+                box = st.session_state.get("mask_box_canvas")
 
                 if not positivos and not negativos and box is None:
                     st.warning("Añade al menos un prompt (positivo, negativo o caja).")
@@ -754,8 +759,9 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             if st.button("Deshacer último prompt", use_container_width=True):
                 tipo = st.session_state.get("mask_prompt_tipo", "Positivo")
                 changed = False
-                if tipo == "Caja" and st.session_state.get("mask_box_clicks"):
-                    st.session_state["mask_box_clicks"].pop()
+                if tipo == "Caja" and st.session_state.get("mask_box_canvas") is not None:
+                    st.session_state["mask_box_canvas"] = None
+                    st.session_state["mask_box_clicks"] = []
                     changed = True
                 elif tipo == "Positivo" and st.session_state.get("mask_prompts_positivos"):
                     st.session_state["mask_prompts_positivos"].pop()
