@@ -12,114 +12,262 @@
 <canvas id="bc"></canvas>
 <script>
 (function () {
-  // --- Streamlit component protocol ---
+  // ── Streamlit protocol ────────────────────────────────────────────────────
   function sendValue(value) {
     window.parent.postMessage(
-      { isStreamlitMessage: true, type: "streamlit:setComponentValue", value: value },
-      "*"
+      { isStreamlitMessage: true, type: "streamlit:setComponentValue", value: value }, "*"
     );
   }
-
   function setFrameHeight(h) {
     window.parent.postMessage(
-      { isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: h },
-      "*"
+      { isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: h }, "*"
     );
   }
-
   function ready() {
     window.parent.postMessage(
-      { isStreamlitMessage: true, type: "streamlit:componentReady", apiVersion: 1 },
-      "*"
+      { isStreamlitMessage: true, type: "streamlit:componentReady", apiVersion: 1 }, "*"
     );
   }
-
-  // Monitor resize to properly adjust iframe height when canvas scales via CSS
-  new ResizeObserver((entries) => {
-    for (let entry of entries) {
-      if (entry.contentRect.height > 0) {
-        setFrameHeight(entry.contentRect.height);
-      }
+  new ResizeObserver(entries => {
+    for (const e of entries) {
+      if (e.contentRect.height > 0) setFrameHeight(e.contentRect.height);
     }
-  }).observe(document.body); 
+  }).observe(document.body);
 
-  // --- Canvas setup ---
+  // ── State ─────────────────────────────────────────────────────────────────
   const canvas = document.getElementById("bc");
-  const ctx = canvas.getContext("2d");
+  const ctx    = canvas.getContext("2d");
   let img = null;
-  let sx = 0, sy = 0, active = false;
-  let lastBox = null;
+  const HIT_R = 10;
+  const INTERIOR_MOVE_MARGIN = 18;
+  const MIN_BOX_SIZE = 12;
 
-  function coords(e) {
+  // Current box (from props or drawn/dragged by user)
+  let box = null; // {x1,y1,x2,y2}
+
+  // Interaction state (mutually exclusive)
+  let drawStart = null;  // [sx,sy] while drawing from scratch
+  let drag      = null;  // {part, sx1,sy1,sx2,sy2, mx0,my0} while dragging a handle
+  let prevBoxBeforeDraw = null;
+  let suppressPropSyncUntil = 0;
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+  function canvasXY(e) {
     const r = canvas.getBoundingClientRect();
     return [
-      (e.clientX - r.left) * (canvas.width / r.width),
+      (e.clientX - r.left) * (canvas.width  / r.width),
       (e.clientY - r.top)  * (canvas.height / r.height),
     ];
   }
 
-  function redraw(box) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (img) {
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  function dist(ax, ay, bx, by) { return Math.hypot(ax - bx, ay - by); }
+
+  function normBox(b) {
+    if (!b) return null;
+    return {
+      x1: Math.min(b.x1, b.x2),
+      y1: Math.min(b.y1, b.y2),
+      x2: Math.max(b.x1, b.x2),
+      y2: Math.max(b.y1, b.y2),
+    };
+  }
+
+  function boxesClose(a, b, tol = 2) {
+    if (!a || !b) return false;
+    return (
+      Math.abs(a.x1 - b.x1) <= tol &&
+      Math.abs(a.y1 - b.y1) <= tol &&
+      Math.abs(a.x2 - b.x2) <= tol &&
+      Math.abs(a.y2 - b.y2) <= tol
+    );
+  }
+
+  function hitHandle(mx, my) {
+    if (!box) return null;
+    const {x1, y1, x2, y2} = normBox(box);
+    const inside = (mx > x1 && mx < x2 && my > y1 && my < y2);
+    const bw = x2 - x1, bh = y2 - y1;
+    if (bw < MIN_BOX_SIZE * 2 || bh < MIN_BOX_SIZE * 2) {
+      if (inside) return "move";
     }
-    if (box) {
-      const [bx1, by1, bx2, by2] = box;
-      ctx.fillStyle = "rgba(255,165,0,0.15)";
-      ctx.strokeStyle = "#FFA000";
-      ctx.lineWidth = 2;
-      ctx.fillRect(bx1, by1, bx2 - bx1, by2 - by1);
-      ctx.strokeRect(bx1, by1, bx2 - bx1, by2 - by1);
+    if (inside) {
+      const distToEdge = Math.min(mx - x1, x2 - mx, my - y1, y2 - my);
+      if (distToEdge >= INTERIOR_MOVE_MARGIN) return "move";
+    }
+    const cx = (x1+x2)/2, cy = (y1+y2)/2;
+    const handles = [
+      ["t",cx,y1], ["b",cx,y2], ["l",x1,cy], ["r",x2,cy],
+    ];
+    for (const [p, hx, hy] of handles) {
+      if (dist(mx, my, hx, hy) < HIT_R) return p;
+    }
+    if (inside) return "move";
+    return null;
+  }
+
+  function cursorFor(h) {
+    if (!h) return "crosshair";
+    if (h === "move")              return "move";
+    if (h === "t"  || h === "b")  return "ns-resize";
+    return "ew-resize";
+  }
+
+  function applyDrag(mx, my) {
+    const dx = mx - drag.mx0, dy = my - drag.my0;
+    const {part, sx1, sy1, sx2, sy2} = drag;
+    const W = canvas.width, H = canvas.height;
+    let x1=sx1, y1=sy1, x2=sx2, y2=sy2;
+    if (part === "move") {
+      const bw=sx2-sx1, bh=sy2-sy1;
+      x1 = Math.max(0, Math.min(W-bw, sx1+dx)); y1 = Math.max(0, Math.min(H-bh, sy1+dy));
+      x2 = x1+bw; y2 = y1+bh;
+    } else {
+      if (part==="l") x1 = Math.max(0, Math.min(sx2-1, sx1+dx));
+      if (part==="r") x2 = Math.min(W, Math.max(sx1+1, sx2+dx));
+      if (part==="t") y1 = Math.max(0, Math.min(sy2-1, sy1+dy));
+      if (part==="b") y2 = Math.min(H, Math.max(sy1+1, sy2+dy));
+    }
+    return normBox({x1, y1, x2, y2});
+  }
+
+  // ── Drawing ───────────────────────────────────────────────────────────────
+  function sqHandle(x, y) {
+    ctx.fillStyle   = "#FFA000";
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth   = 1.5;
+    ctx.fillRect(x-8, y-8, 16, 16);
+    ctx.strokeRect(x-8, y-8, 16, 16);
+  }
+
+  function drawBox(b) {
+    if (!b) return;
+    const {x1, y1, x2, y2} = normBox(b);
+    ctx.fillStyle   = "rgba(255,165,0,0.15)";
+    ctx.strokeStyle = "#FFA000";
+    ctx.lineWidth   = 2;
+    ctx.fillRect(x1, y1, x2-x1, y2-y1);
+    ctx.strokeRect(x1, y1, x2-x1, y2-y1);
+    // Draw handles (only when not drawing from scratch)
+    if (!drawStart) {
+      const cx=(x1+x2)/2, cy=(y1+y2)/2;
+      for (const [hx,hy] of [[cx,y1],[cx,y2],[x1,cy],[x2,cy]]) {
+        sqHandle(hx, hy);
+      }
     }
   }
 
+  function redraw(liveBox) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (img) ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    drawBox(liveBox !== undefined ? liveBox : box);
+  }
+
+  // ── Mouse events ──────────────────────────────────────────────────────────
   canvas.addEventListener("mousedown", e => {
-    [sx, sy] = coords(e);
-    active = true;
-    lastBox = null;
+    const [mx, my] = canvasXY(e);
+    if (e.shiftKey) {
+      drawStart = [mx, my];
+      prevBoxBeforeDraw = box ? {...box} : null;
+      drag = null;
+      box  = null;
+      redraw(null);
+      return;
+    }
+    const h = hitHandle(mx, my);
+    if (h && box) {
+      e.preventDefault();
+      // Usar el punto real de clic evita saltos percibidos al empezar a arrastrar.
+      drag = {part: h, sx1: box.x1, sy1: box.y1, sx2: box.x2, sy2: box.y2, mx0: mx, my0: my};
+      canvas.style.cursor = "grabbing";
+    } else {
+      // Draw new box from scratch
+      drawStart = [mx, my];
+      prevBoxBeforeDraw = box ? {...box} : null;
+      drag = null;
+      box  = null;
+      redraw(null);
+    }
   });
 
   canvas.addEventListener("mousemove", e => {
-    if (!active) return;
-    const [ex, ey] = coords(e);
-    redraw([Math.min(sx,ex), Math.min(sy,ey), Math.max(sx,ex), Math.max(sy,ey)]);
+    const [mx, my] = canvasXY(e);
+    if (drag) {
+      const live = applyDrag(mx, my);
+      box = live;
+      redraw(live);
+    } else if (drawStart) {
+      const [sx, sy] = drawStart;
+      const live = {x1:Math.min(sx,mx), y1:Math.min(sy,my), x2:Math.max(sx,mx), y2:Math.max(sy,my)};
+      box = live;
+      redraw(live);
+    } else {
+      canvas.style.cursor = cursorFor(hitHandle(mx, my));
+    }
   });
 
-  canvas.addEventListener("mouseup", e => {
-    if (!active) return;
-    active = false;
-    const [ex, ey] = coords(e);
-    const x1 = Math.round(Math.min(sx, ex));
-    const y1 = Math.round(Math.min(sy, ey));
-    const x2 = Math.round(Math.max(sx, ex));
-    const y2 = Math.round(Math.max(sy, ey));
-    if (x2 - x1 < 5 || y2 - y1 < 5) return;
-    lastBox = [x1, y1, x2, y2];
-    redraw(lastBox);
-    sendValue([x1, y1, x2, y2]);
+  function commitInteraction() {
+    if (drag) {
+      const {part, sx1, sy1, sx2, sy2} = drag;
+      drag = null;
+      canvas.style.cursor = "crosshair";
+      if (box) {
+        // Ignore accidental clicks inside the box (tiny wobble < 5px)
+        if (part === "move" && Math.abs(box.x1 - sx1) < 5 && Math.abs(box.y1 - sy1) < 5) {
+          box = {x1: sx1, y1: sy1, x2: sx2, y2: sy2};
+          redraw();
+          return;
+        }
+        suppressPropSyncUntil = performance.now() + 450;
+        sendValue([Math.round(box.x1), Math.round(box.y1), Math.round(box.x2), Math.round(box.y2)]);
+      }
+    } else if (drawStart) {
+      drawStart = null;
+      canvas.style.cursor = "crosshair";
+      if (box && box.x2-box.x1 >= MIN_BOX_SIZE && box.y2-box.y1 >= MIN_BOX_SIZE) {
+        suppressPropSyncUntil = performance.now() + 450;
+        sendValue([Math.round(box.x1), Math.round(box.y1), Math.round(box.x2), Math.round(box.y2)]);
+      } else {
+        box = prevBoxBeforeDraw ? {...prevBoxBeforeDraw} : box;
+        redraw();
+      }
+      prevBoxBeforeDraw = null;
+    }
+    // else: second call from window.mouseup — nothing to do
+  }
+
+  canvas.addEventListener("mouseup",  () => commitInteraction());
+  window.addEventListener("mouseup",  () => commitInteraction());
+  canvas.addEventListener("mouseleave", () => {
+    if (!drag && !drawStart) canvas.style.cursor = "crosshair";
   });
 
-  // --- Receive props from Python ---
-  window.addEventListener("message", function (e) {
+  // ── Receive props from Python ──────────────────────────────────────────────
+  window.addEventListener("message", e => {
     if (!e.data || e.data.type !== "streamlit:render") return;
+    // Ignorar renders entrantes durante drag/dibujo para evitar que la caja "salte".
+    if (drag || drawStart) return;
     const args = e.data.args || {};
 
-    const w = args.width  || 600;
-    const h = args.height || 400;
-    const b64 = args.img_b64 || null;
+    canvas.width  = args.width  || 600;
+    canvas.height = args.height || 400;
 
-    canvas.width  = w;
-    canvas.height = h;
+    // Update box from props (don't overwrite if an interaction is in progress)
+    if (!drag && !drawStart) {
+      const cb = args.current_box;
+      const incoming = (cb && cb.length === 4) ? normBox({x1: cb[0], y1: cb[1], x2: cb[2], y2: cb[3]}) : null;
+      const inSuppression = performance.now() < suppressPropSyncUntil;
+      if (!inSuppression || boxesClose(incoming, box)) {
+        box = incoming;
+      }
+    }
 
-    if (b64) {
+    if (args.img_b64) {
       const image = new Image();
-      image.onload = function () {
-        img = image;
-        // La imagen ya trae la caja dibujada (opcionalmente) por lo que no hace falta mantener lastBox si viene un nuevo frame
-        lastBox = null;
-        redraw(null);
-      };
-      image.src = "data:image/png;base64," + b64;
+      image.onload = () => { img = image; redraw(); };
+      image.src = "data:image/png;base64," + args.img_b64;
+    } else {
+      img = null;
+      redraw();
     }
   });
 

@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: transparent; overflow: hidden; margin: 0; padding: 0; }
+    canvas { cursor: default; display: block; width: 100%; height: auto; }
+  </style>
+</head>
+<body>
+<canvas id="ec"></canvas>
+<script>
+(function () {
+  // ── Streamlit protocol ─────────────────────────────────────────────────────
+  function sendValue(val) {
+    window.parent.postMessage(
+      { isStreamlitMessage: true, type: "streamlit:setComponentValue", value: val }, "*"
+    );
+  }
+  function setFrameHeight(h) {
+    window.parent.postMessage(
+      { isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: h }, "*"
+    );
+  }
+  function ready() {
+    window.parent.postMessage(
+      { isStreamlitMessage: true, type: "streamlit:componentReady", apiVersion: 1 }, "*"
+    );
+  }
+  new ResizeObserver(entries => {
+    for (const e of entries) {
+      if (e.contentRect.height > 0) setFrameHeight(e.contentRect.height);
+    }
+  }).observe(document.body);
+
+  // ── State ──────────────────────────────────────────────────────────────────
+  const canvas = document.getElementById("ec");
+  const ctx    = canvas.getContext("2d");
+  let img          = null;
+  let measurements = [];  // [{id, p1:[x,y], p2:[x,y], label}]
+  let maskLines    = [];  // [{mask_id, line_type, p1:[x,y], p2:[x,y], label}]
+  let boxes        = [];  // [{id, x1,y1,x2,y2}]
+  let ratioEscala  = 1;   // viewer_px / real_px
+  let pxMm         = 1;   // real_px / mm
+
+  const HIT_R = 10;
+  const MOVE_DEADZONE = 4;
+  const INTERIOR_MOVE_MARGIN = 18;
+  const MIN_BOX_SIZE = 12;
+  let hovered = null;
+  let drag    = null;  // {kind, index, part, mx0, my0, startData}
+  let suppressPropSyncUntil = 0;
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
+  function canvasXY(e) {
+    const r = canvas.getBoundingClientRect();
+    return [
+      (e.clientX - r.left) * (canvas.width  / r.width),
+      (e.clientY - r.top)  * (canvas.height / r.height),
+    ];
+  }
+  function d(ax, ay, bx, by) { return Math.hypot(ax - bx, ay - by); }
+
+  function liveMm(p1, p2) {
+    const distVisor = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    return distVisor / ratioEscala / pxMm;
+  }
+
+  function liveLabel(baseName, p1, p2) {
+    const mm = liveMm(p1, p2);
+    return baseName ? `${baseName} · ${mm.toFixed(2)} mm` : `${mm.toFixed(2)} mm`;
+  }
+
+  function boxLabelMm(b) {
+    const wMm = Math.abs(b.x2 - b.x1) / ratioEscala / pxMm;
+    const hMm = Math.abs(b.y2 - b.y1) / ratioEscala / pxMm;
+    return `${wMm.toFixed(2)} × ${hMm.toFixed(2)} mm`;
+  }
+
+  function normBox(b) {
+    return {
+      x1: Math.min(b.x1, b.x2),
+      y1: Math.min(b.y1, b.y2),
+      x2: Math.max(b.x1, b.x2),
+      y2: Math.max(b.y1, b.y2),
+    };
+  }
+
+  function boxesClose(a, b, tol = 2) {
+    if (!a || !b) return false;
+    return (
+      Math.abs(a.x1 - b.x1) <= tol &&
+      Math.abs(a.y1 - b.y1) <= tol &&
+      Math.abs(a.x2 - b.x2) <= tol &&
+      Math.abs(a.y2 - b.y2) <= tol
+    );
+  }
+
+  function sameBoxesByIndex(incoming, current) {
+    if (!Array.isArray(incoming) || !Array.isArray(current)) return false;
+    if (incoming.length !== current.length) return false;
+    for (let i = 0; i < incoming.length; i++) {
+      if (!boxesClose(normBox(incoming[i]), normBox(current[i]))) return false;
+    }
+    return true;
+  }
+
+  // ── Hit-testing ────────────────────────────────────────────────────────────
+  function hitEndpoints(mx, my) {
+    for (let i = 0; i < measurements.length; i++) {
+      const m = measurements[i];
+      if (d(mx, my, m.p1[0], m.p1[1]) < HIT_R) return {kind:"meas",  index:i, part:"p1"};
+      if (d(mx, my, m.p2[0], m.p2[1]) < HIT_R) return {kind:"meas",  index:i, part:"p2"};
+    }
+    for (let i = 0; i < maskLines.length; i++) {
+      const ml = maskLines[i];
+      if (d(mx, my, ml.p1[0], ml.p1[1]) < HIT_R) return {kind:"mline", index:i, part:"p1"};
+      if (d(mx, my, ml.p2[0], ml.p2[1]) < HIT_R) return {kind:"mline", index:i, part:"p2"};
+    }
+    return null;
+  }
+  function hitBoxes(mx, my) {
+    for (let i = 0; i < boxes.length; i++) {
+      const {x1, y1, x2, y2} = normBox(boxes[i]);
+      const inside = (mx > x1 && mx < x2 && my > y1 && my < y2);
+      const bw = x2 - x1, bh = y2 - y1;
+      if ((bw < MIN_BOX_SIZE * 2 || bh < MIN_BOX_SIZE * 2) && inside) {
+        return {kind:"box", index:i, part:"move"};
+      }
+      if (inside) {
+        const distToEdge = Math.min(mx - x1, x2 - mx, my - y1, y2 - my);
+        if (distToEdge >= INTERIOR_MOVE_MARGIN) {
+          return {kind:"box", index:i, part:"move"};
+        }
+      }
+      const cx = (x1+x2)/2, cy = (y1+y2)/2;
+      const handles = [
+        ["t",cx,y1], ["b",cx,y2], ["l",x1,cy], ["r",x2,cy],
+      ];
+      for (const [p, hx, hy] of handles) {
+        if (d(mx, my, hx, hy) < HIT_R) return {kind:"box", index:i, part:p};
+      }
+      if (inside)
+        return {kind:"box", index:i, part:"move"};
+    }
+    return null;
+  }
+  function hitTest(mx, my) { return hitEndpoints(mx, my) || hitBoxes(mx, my); }
+
+  function cursorFor(h) {
+    if (!h) return "default";
+    if (h.kind === "meas" || h.kind === "mline") return "grab";
+    if (h.part === "move")  return "move";
+    if (h.part === "t"  || h.part === "b")  return "ns-resize";
+    return "ew-resize";
+  }
+
+  // ── Drawing helpers ────────────────────────────────────────────────────────
+  function dot(x, y, color, hi) {
+    const r = hi ? 11 : 8;
+    // Halo blanco exterior para visibilidad sobre cualquier fondo
+    ctx.beginPath();
+    ctx.arc(x, y, r + 2, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.fill();
+    // Punto relleno
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle   = hi ? "#fff" : color;
+    ctx.strokeStyle = color;
+    ctx.lineWidth   = 2.5;
+    ctx.fill();
+    ctx.stroke();
+  }
+  function sqHandle(x, y, color, hi) {
+    const r = hi ? 8 : 6;
+    // Sombra exterior
+    ctx.fillStyle = "rgba(0,0,0,0.4)";
+    ctx.fillRect(x - r - 2, y - r - 2, (r + 2) * 2, (r + 2) * 2);
+    ctx.fillStyle   = hi ? "#fff" : color;
+    ctx.strokeStyle = color;
+    ctx.lineWidth   = 2;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    ctx.strokeRect(x - r, y - r, r * 2, r * 2);
+  }
+  function drawLabel(text, x, y) {
+    ctx.save();
+    ctx.font = "bold 13px sans-serif";
+    const tw = ctx.measureText(text).width;
+    const px = 5, py = 3;
+    ctx.fillStyle = "rgba(0,0,0,0.75)";
+    ctx.fillRect(x - tw/2 - px, y - 16 - py, tw + px*2, 18 + py*2);
+    ctx.fillStyle = "#00FFFF";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(text, x, y - 1);
+    ctx.restore();
+  }
+  function drawBoxLabel(text, cx, cy) {
+    ctx.save();
+    ctx.font = "bold 12px sans-serif";
+    const tw = ctx.measureText(text).width;
+    const px = 5, py = 3;
+    ctx.fillStyle = "rgba(0,0,0,0.72)";
+    ctx.fillRect(cx - tw/2 - px, cy - 9 - py, tw + px*2, 18 + py*2);
+    ctx.fillStyle = "#FFA000";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, cx, cy);
+    ctx.restore();
+  }
+
+  function redraw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (img) ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    // Manual measurements (solid cyan)
+    ctx.setLineDash([]);
+    for (let i = 0; i < measurements.length; i++) {
+      const m = measurements[i];
+      const isH = hovered && hovered.kind === "meas" && hovered.index === i;
+      ctx.strokeStyle = "#00FFFF";
+      ctx.lineWidth   = isH ? 3 : 2;
+      ctx.beginPath();
+      ctx.moveTo(m.p1[0], m.p1[1]);
+      ctx.lineTo(m.p2[0], m.p2[1]);
+      ctx.stroke();
+      dot(m.p1[0], m.p1[1], "#00FFFF", isH && hovered.part === "p1");
+      dot(m.p2[0], m.p2[1], "#00FFFF", isH && hovered.part === "p2");
+      // Live label at midpoint
+      const lx = (m.p1[0] + m.p2[0]) / 2;
+      const ly = (m.p1[1] + m.p2[1]) / 2;
+      drawLabel(liveLabel(m.label, m.p1, m.p2), lx, ly);
+    }
+
+    // Mask measurement lines (dashed cyan)
+    ctx.setLineDash([7, 4]);
+    for (let i = 0; i < maskLines.length; i++) {
+      const ml = maskLines[i];
+      const isH = hovered && hovered.kind === "mline" && hovered.index === i;
+      ctx.strokeStyle = "#00FFFF";
+      ctx.lineWidth   = isH ? 3 : 2;
+      ctx.beginPath();
+      ctx.moveTo(ml.p1[0], ml.p1[1]);
+      ctx.lineTo(ml.p2[0], ml.p2[1]);
+      ctx.stroke();
+      dot(ml.p1[0], ml.p1[1], "#00FFFF", isH && hovered.part === "p1");
+      dot(ml.p2[0], ml.p2[1], "#00FFFF", isH && hovered.part === "p2");
+      // Live label
+      const lx = (ml.p1[0] + ml.p2[0]) / 2;
+      const ly = (ml.p1[1] + ml.p2[1]) / 2;
+      drawLabel(liveLabel(ml.label, ml.p1, ml.p2), lx, ly);
+    }
+    ctx.setLineDash([]);
+
+    // Bounding boxes (orange)
+    for (let i = 0; i < boxes.length; i++) {
+      const b  = boxes[i];
+      const isH = hovered && hovered.kind === "box" && hovered.index === i;
+      ctx.fillStyle   = "rgba(255,165,0,0.12)";
+      ctx.strokeStyle = "#FFA000";
+      ctx.lineWidth   = isH ? 3 : 2;
+      ctx.fillRect(b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1);
+      ctx.strokeRect(b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1);
+      const cx = (b.x1 + b.x2) / 2, cy = (b.y1 + b.y2) / 2;
+      for (const [hx, hy] of [[cx, b.y1], [cx, b.y2], [b.x1, cy], [b.x2, cy]]) {
+        sqHandle(hx, hy, "#FFA000", isH);
+      }
+      // Live dimensions label at center
+      drawBoxLabel(boxLabelMm(b), cx, cy);
+    }
+  }
+
+  // ── Mouse events ───────────────────────────────────────────────────────────
+  canvas.addEventListener("mousedown", e => {
+    const [mx, my] = canvasXY(e);
+    const h = hitTest(mx, my);
+    if (!h) return;
+    e.preventDefault();
+    const {kind, index, part} = h;
+    let startData;
+    if (kind === "meas") {
+      const m = measurements[index];
+      startData = {p1: [...m.p1], p2: [...m.p2]};
+    } else if (kind === "mline") {
+      const ml = maskLines[index];
+      startData = {p1: [...ml.p1], p2: [...ml.p2]};
+    } else {
+      const b = normBox(boxes[index]);
+      startData = {x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2};
+      // Usar el punto real de clic evita saltos percibidos al empezar a arrastrar.
+      drag = {kind, index, part, mx0: mx, my0: my, startData};
+      canvas.style.cursor = "grabbing";
+      return;
+    }
+    drag = {kind, index, part, mx0: mx, my0: my, startData};
+    canvas.style.cursor = "grabbing";
+  });
+
+  canvas.addEventListener("mousemove", e => {
+    const [mx, my] = canvasXY(e);
+    if (drag) {
+      const dx = mx - drag.mx0, dy = my - drag.my0;
+      const {kind, index, part, startData: s} = drag;
+      if (kind === "meas") {
+        const m = measurements[index];
+        if (part === "p1") m.p1 = [s.p1[0]+dx, s.p1[1]+dy];
+        else               m.p2 = [s.p2[0]+dx, s.p2[1]+dy];
+      } else if (kind === "mline") {
+        const ml = maskLines[index];
+        if (part === "p1") ml.p1 = [s.p1[0]+dx, s.p1[1]+dy];
+        else               ml.p2 = [s.p2[0]+dx, s.p2[1]+dy];
+      } else {
+        const b = boxes[index];
+        const W = canvas.width, H = canvas.height;
+        if (part === "move") {
+          const bw = s.x2 - s.x1, bh = s.y2 - s.y1;
+          b.x1 = Math.max(0, Math.min(W - bw, s.x1 + dx));
+          b.y1 = Math.max(0, Math.min(H - bh, s.y1 + dy));
+          b.x2 = b.x1 + bw;
+          b.y2 = b.y1 + bh;
+        } else {
+          if (part === "l") b.x1 = Math.max(0, Math.min(s.x2 - 1, s.x1 + dx));
+          if (part === "r") b.x2 = Math.min(W, Math.max(s.x1 + 1, s.x2 + dx));
+          if (part === "t") b.y1 = Math.max(0, Math.min(s.y2 - 1, s.y1 + dy));
+          if (part === "b") b.y2 = Math.min(H, Math.max(s.y1 + 1, s.y2 + dy));
+        }
+        const nb = normBox(b);
+        b.x1 = nb.x1; b.y1 = nb.y1; b.x2 = nb.x2; b.y2 = nb.y2;
+      }
+      redraw();
+    } else {
+      const h = hitTest(mx, my);
+      if (JSON.stringify(h) !== JSON.stringify(hovered)) {
+        hovered = h;
+        canvas.style.cursor = cursorFor(h);
+        redraw();
+      }
+    }
+  });
+
+  function commitDrag() {
+    if (!drag) return;
+    const dragSnapshot = drag;
+    const {kind, index} = dragSnapshot;
+    drag = null;
+    canvas.style.cursor = cursorFor(hovered);
+    let value;
+    if (kind === "meas") {
+      const m = measurements[index];
+      value = {type: "measurement", id: m.id,
+               p1: m.p1.map(Math.round), p2: m.p2.map(Math.round)};
+    } else if (kind === "mline") {
+      const ml = maskLines[index];
+      value = {type: "mask_line", mask_id: ml.mask_id, line_type: ml.line_type,
+               p1: ml.p1.map(Math.round), p2: ml.p2.map(Math.round)};
+    } else {
+      const b = boxes[index];
+      const start = dragSnapshot.startData;
+      if (
+        dragSnapshot.part === "move" &&
+        Math.abs(b.x1 - start.x1) < MOVE_DEADZONE &&
+        Math.abs(b.y1 - start.y1) < MOVE_DEADZONE
+      ) {
+        b.x1 = start.x1; b.y1 = start.y1; b.x2 = start.x2; b.y2 = start.y2;
+        redraw();
+        return;
+      }
+      value = {type: "box", id: b.id,
+               x1: Math.round(Math.min(b.x1, b.x2)), y1: Math.round(Math.min(b.y1, b.y2)),
+               x2: Math.round(Math.max(b.x1, b.x2)), y2: Math.round(Math.max(b.y1, b.y2))};
+      suppressPropSyncUntil = performance.now() + 450;
+    }
+    sendValue(value);
+  }
+
+  canvas.addEventListener("mouseup",  () => commitDrag());
+  window.addEventListener("mouseup",  () => commitDrag());
+
+  canvas.addEventListener("mouseleave", () => {
+    hovered = null;
+    if (!drag) { canvas.style.cursor = "default"; redraw(); }
+  });
+
+  // ── Receive props from Python ──────────────────────────────────────────────
+  window.addEventListener("message", e => {
+    if (!e.data || e.data.type !== "streamlit:render") return;
+    // Ignorar renders entrantes durante drag para evitar tirones o reposicionamientos.
+    if (drag) return;
+    const args = e.data.args || {};
+    canvas.width  = args.width  || 600;
+    canvas.height = args.height || 400;
+
+    ratioEscala = args.ratio_escala || 1;
+    pxMm        = args.px_mm        || 1;
+
+    // Evita "saltos" si llega un render de Streamlit en mitad de un drag.
+    if (!drag) {
+      measurements = (args.measurements || []).map(m  => ({...m,  p1:[...m.p1],  p2:[...m.p2]}));
+      maskLines    = (args.mask_lines   || []).map(ml => ({...ml, p1:[...ml.p1], p2:[...ml.p2]}));
+      const incomingBoxes = (args.boxes || []).map(b => normBox({...b}));
+      const inSuppression = performance.now() < suppressPropSyncUntil;
+      if (!inSuppression || sameBoxesByIndex(incomingBoxes, boxes)) {
+        boxes = incomingBoxes;
+      }
+    }
+
+    // Redraw immediately so measurement positions update before the image reloads
+    redraw();
+
+    if (args.img_b64) {
+      const image = new Image();
+      image.onload = () => { img = image; redraw(); };
+      image.src = "data:image/png;base64," + args.img_b64;
+    } else {
+      img = null;
+      redraw();
+    }
+  });
+
+  ready();
+})();
+</script>
+</body>
+</html>
