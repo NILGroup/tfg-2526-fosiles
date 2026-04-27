@@ -297,6 +297,15 @@ def _draw_scalebar(
 # ---- FUNCIONES PÚBLICAS ----
 # ----------------------------
 
+def draw_scalebar(
+    img: Image.Image,
+    ratio_px_mm: Optional[float],
+    ratio_escala: float,
+) -> None:
+    """Dibuja la barra de escala cartográfica si hay ratio disponible."""
+    if ratio_px_mm:
+        _draw_scalebar(img, ratio_px_mm, ratio_escala)
+
 def draw_scale(
     img_rgb: Image.Image,
     ratio_px_mm: Optional[float],

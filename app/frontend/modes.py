@@ -20,6 +20,7 @@ from app.frontend.rendering import (
     draw_prompt_points,
     draw_mask_measurements,
     draw_scale,
+    draw_scalebar,
 )
 from app.frontend.api_client import segmentar_con_prompts, segmentar_partes_automatico
 from src.segmentacion.seg_partes.auto_partes import (
@@ -533,6 +534,9 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
         st.session_state.get("escala_ref"),
         ratio_escala,
     )
+
+    # Barra de escala cartográfica
+    draw_scalebar(img_visor, st.session_state.get("ratio"), ratio_escala)
 
     # Dibuja medidas o caja de la entrada seleccionada (solo en modo normal)
     if entrada_sel and not edit_mode_mask:
