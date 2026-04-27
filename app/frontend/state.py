@@ -115,6 +115,12 @@ def serializar_estado(session_state) -> dict:
             session_state["img_regla_bytes"]
         ).decode("utf-8")
 
+    # Índices de las máscaras automáticas para poder reconstruir el overlay al recargar
+    if session_state.get("auto_partes_indices_long") is not None:
+        datos["auto_partes_indices_long"] = session_state["auto_partes_indices_long"]
+    if session_state.get("auto_partes_indices_trans") is not None:
+        datos["auto_partes_indices_trans"] = session_state["auto_partes_indices_trans"]
+
     return datos
 
 
@@ -175,6 +181,41 @@ def deserializar_estado(datos: dict) -> dict:
     # Imagen de medición (reconstruir desde la primera máscara si existe)
     if mascaras and mascaras[0].get("img"):
         estado["img_medicion"] = mascaras[0]["img"]
+
+    # Reconstruir auto_partes_resultado y sus índices
+    _LABELS_LONG  = {"Cefalón", "Tórax", "Pigidio"}
+    _LABELS_TRANS = {"Lóbulo pleural derecho", "Lóbulo axial", "Lóbulo pleural izquierdo"}
+
+    long_idx  = datos.get("auto_partes_indices_long")
+    trans_idx = datos.get("auto_partes_indices_trans")
+
+    # Fallback para JSONs guardados antes de incluir los índices: detectar por etiqueta
+    if long_idx is None or trans_idx is None:
+        long_idx  = [i for i, m in enumerate(mascaras) if m.get("label") in _LABELS_LONG]
+        trans_idx = [i for i, m in enumerate(mascaras) if m.get("label") in _LABELS_TRANS]
+
+    if long_idx or trans_idx:
+        estado["auto_partes_indices_long"]  = long_idx
+        estado["auto_partes_indices_trans"] = trans_idx
+
+        def _reconstruir_grupo(indices):
+            return [
+                {
+                    "label":      mascaras[i].get("label"),
+                    "box":        mascaras[i].get("box"),
+                    "score":      1.0,
+                    "medidas":    mascaras[i].get("medidas"),
+                    "img":        mascaras[i].get("img"),
+                    "img_bytes":  mascaras[i].get("img_bytes"),
+                    "mask_bytes": mascaras[i].get("mask_bytes"),
+                }
+                for i in indices if 0 <= i < len(mascaras)
+            ]
+
+        estado["auto_partes_resultado"] = {
+            "resultados_long":  _reconstruir_grupo(long_idx),
+            "resultados_trans": _reconstruir_grupo(trans_idx),
+        }
 
     return estado
 

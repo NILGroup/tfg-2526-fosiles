@@ -24,7 +24,6 @@ from app.frontend.rendering import (
 )
 from app.frontend.api_client import segmentar_con_prompts, segmentar_partes_automatico
 from src.segmentacion.seg_partes.auto_partes import (
-    COLORS_LONG, COLORS_TRANS,
     SPLITS_LONG, LABELS_LONG,
 )
 
@@ -503,23 +502,6 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             base_img = Image.alpha_composite(base_img, overlay)
         base_img = base_img.convert("RGB")
         
-    # Overlay de segmentación automática de partes (solo colores, sin etiquetas)
-    _auto_res = st.session_state.get("auto_partes_resultado")
-    if _auto_res:
-        _vista = st.session_state.get("auto_partes_vista", "Cefalón / Tórax / Pigidio")
-        _res_ov = _auto_res["resultados_long" if "Cefalón" in _vista else "resultados_trans"]
-        _col_ov = COLORS_LONG if "Cefalón" in _vista else COLORS_TRANS
-        base_img = base_img.convert("RGBA")
-        for _r, _c in zip(_res_ov, _col_ov):
-            if not _r.get("mask_bytes"):
-                continue
-            _marr = np.array(Image.open(BytesIO(_r["mask_bytes"])).convert("L"))
-            _ri, _gi, _bi = int(_c[1:3], 16), int(_c[3:5], 16), int(_c[5:7], 16)
-            _layer = Image.new("RGBA", base_img.size, (_ri, _gi, _bi, 0))
-            _layer.putalpha(Image.fromarray((_marr > 127).astype(np.uint8) * 110, "L"))
-            base_img = Image.alpha_composite(base_img, _layer)
-        base_img = base_img.convert("RGB")
-
     # Redimensionar la imagen al tamaño del visor manteniendo la relación de aspecto
     w_original, h_original = base_img.size
     ratio_escala = ancho_visor / w_original
@@ -792,11 +774,41 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
         # ── Segmentación automática de partes ────────────────────────────────
         col_auto_a, col_auto_b = st.columns([3, 1])
         with col_auto_a:
-            if st.button("Generar máscaras automáticas", use_container_width=True, type="primary"):
+            _ya_generadas = st.session_state.get("auto_partes_resultado") is not None
+            _confirmar = st.session_state.get("_confirmar_regen_auto", False)
+
+            if _ya_generadas and _confirmar:
+                st.warning("¿Regenerar las máscaras automáticas? Las actuales se eliminarán de la tabla.")
+                col_ok, col_cancel = st.columns(2)
+                with col_ok:
+                    _ok = st.button("Regenerar", type="primary", use_container_width=True)
+                with col_cancel:
+                    if st.button("Cancelar", use_container_width=True):
+                        st.session_state["_confirmar_regen_auto"] = False
+                        st.rerun()
+                if not _ok:
+                    _ok = False
+            else:
+                _ok = st.button("Generar máscaras automáticas", use_container_width=True, type="primary")
+                if _ok and _ya_generadas:
+                    st.session_state["_confirmar_regen_auto"] = True
+                    st.rerun()
+
+            if _ok and (not _ya_generadas or _confirmar):
+                st.session_state["_confirmar_regen_auto"] = False
                 mask_trilo = st.session_state.get("mask_trilobite_bytes")
                 if not mask_trilo:
                     st.warning("Primero segmenta el trilobite completo (paso anterior).")
                 else:
+                    # Eliminar las máscaras automáticas previas de mascaras_generadas
+                    prev_long = st.session_state.get("auto_partes_indices_long", [])
+                    prev_trans = st.session_state.get("auto_partes_indices_trans", [])
+                    indices_a_borrar = set(prev_long + prev_trans)
+                    if indices_a_borrar:
+                        st.session_state["mascaras_generadas"] = [
+                            m for i, m in enumerate(st.session_state["mascaras_generadas"])
+                            if i not in indices_a_borrar
+                        ]
                     with st.spinner("Calculando partes anatómicas…"):
                         _res = segmentar_partes_automatico(
                             image_file,
@@ -810,22 +822,29 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                         # Guardar para el overlay + radio toggle
                         st.session_state["auto_partes_resultado"] = _res
                         st.session_state["auto_partes_vista"] = "Cefalón / Tórax / Pigidio"
-                        # Añadir las 6 partes a mascaras_generadas
-                        for parte in _res["resultados_long"] + _res["resultados_trans"]:
-                            if parte.get("img") is None:
-                                continue
-                            num = len(st.session_state["mascaras_generadas"]) + 1
-                            st.session_state["mascaras_generadas"].append({
-                                "id":         num,
-                                "label":      parte["label"],
-                                "n_pos":      0,
-                                "n_neg":      0,
-                                "img":        parte["img"],
-                                "img_bytes":  parte["img_bytes"],
-                                "box":        parte.get("box"),
-                                "mask_bytes": parte.get("mask_bytes"),
-                                "medidas":    parte.get("medidas"),
-                            })
+                        st.session_state["_auto_partes_vista_prev"] = None
+                        # Añadir las 6 partes a mascaras_generadas y registrar índices
+                        _long_idx, _trans_idx = [], []
+                        for grupo, bucket in [(_res["resultados_long"], _long_idx), (_res["resultados_trans"], _trans_idx)]:
+                            for parte in grupo:
+                                if parte.get("img") is None:
+                                    continue
+                                idx = len(st.session_state["mascaras_generadas"])
+                                bucket.append(idx)
+                                num = idx + 1
+                                st.session_state["mascaras_generadas"].append({
+                                    "id":         num,
+                                    "label":      parte["label"],
+                                    "n_pos":      0,
+                                    "n_neg":      0,
+                                    "img":        parte["img"],
+                                    "img_bytes":  parte["img_bytes"],
+                                    "box":        parte.get("box"),
+                                    "mask_bytes": parte.get("mask_bytes"),
+                                    "medidas":    parte.get("medidas"),
+                                })
+                        st.session_state["auto_partes_indices_long"] = _long_idx
+                        st.session_state["auto_partes_indices_trans"] = _trans_idx
                         st.session_state["mask_widget_key"] += 1
                         st.rerun()
 
@@ -833,15 +852,27 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             if st.session_state.get("auto_partes_resultado"):
                 if st.button("✕ Limpiar", use_container_width=True):
                     st.session_state["auto_partes_resultado"] = None
+                    st.session_state["_auto_partes_vista_prev"] = None
                     st.rerun()
 
         if st.session_state.get("auto_partes_resultado"):
             st.radio(
                 "Máscaras a visualizar",
-                ["Cefalón / Tórax / Pigidio", "Lóbulos axial y pleurales"],
+                ["Cefalón / Tórax / Pigidio", "Lóbulos axial y pleurales", "Deseleccionar"],
                 horizontal=True,
                 key="auto_partes_vista",
             )
+            _vista_nueva = st.session_state.get("auto_partes_vista")
+            _vista_prev  = st.session_state.get("_auto_partes_vista_prev")
+            if _vista_nueva != _vista_prev:
+                st.session_state["_auto_partes_vista_prev"] = _vista_nueva
+                if _vista_nueva == "Cefalón / Tórax / Pigidio":
+                    st.session_state["mask_selected_indices"] = list(st.session_state.get("auto_partes_indices_long", []))
+                elif _vista_nueva == "Lóbulos axial y pleurales":
+                    st.session_state["mask_selected_indices"] = list(st.session_state.get("auto_partes_indices_trans", []))
+                else:
+                    st.session_state["mask_selected_indices"] = []
+                st.rerun()
 
         # Mostrar tabla de máscaras/cajas generadas
         if st.session_state.get("mascaras_generadas"):
