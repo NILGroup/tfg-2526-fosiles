@@ -451,7 +451,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
     seleccion_indice = selected_indices[0] if len(selected_indices) == 1 else -1
 
     # tipo se lee antes de renderizar el radio (session_state persiste entre reruns)
-    tipo = st.session_state.get("mask_prompt_tipo", "Positivo")
+    tipo = st.session_state.get("mask_prompt_tipo", "Interior")
 
     # En modo máscaras priorizamos flujo rápido de prompts/cajas:
     # la edición interactiva solo se activa de forma explícita con toggle.
@@ -605,7 +605,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             st.markdown(
                 """
                 **Segmentación manual:**
-                1. Elige el tipo de prompt: **Positivo** (incluir), **Negativo** (excluir) o **Caja** (delimitación rectangular).
+                1. Elige el tipo de prompt: **Interior** (incluir), **Exterior** (excluir) o **Caja** (delimitación rectangular).
                 2. Añade prompts sobre la imagen según el tipo seleccionado.
                 3. Pulsa **Generar máscara** para ejecutar la segmentación y obtener medidas.
                 4. Revisa en la tabla cada resultado con su **ancho** y **alto** en mm.
@@ -716,7 +716,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
                     # Convertir a reales para guardar en el estado (y luego enviar al backend)
                     point_real = (point_visor[0] / ratio_escala, point_visor[1] / ratio_escala)
-                    if tipo == "Positivo":
+                    if tipo == "Interior":
                         st.session_state["mask_prompts_positivos"].append(point_real)
                     else:
                         st.session_state["mask_prompts_negativos"].append(point_real)
@@ -727,7 +727,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
     with contenedor_lista_medidas:
         st.radio(
             "Tipo de prompt para el siguiente clic",
-            ["Positivo", "Negativo", "Caja"],
+            ["Interior", "Exterior", "Caja"],
             horizontal=True,
             key="mask_prompt_tipo",
         )
@@ -757,16 +757,16 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
         # Botón para deshacer el último prompt añadido
         with col_b:
             if st.button("Deshacer último prompt", use_container_width=True):
-                tipo = st.session_state.get("mask_prompt_tipo", "Positivo")
+                tipo = st.session_state.get("mask_prompt_tipo", "Interior")
                 changed = False
                 if tipo == "Caja" and st.session_state.get("mask_box_canvas") is not None:
                     st.session_state["mask_box_canvas"] = None
                     st.session_state["mask_box_clicks"] = []
                     changed = True
-                elif tipo == "Positivo" and st.session_state.get("mask_prompts_positivos"):
+                elif tipo == "Interior" and st.session_state.get("mask_prompts_positivos"):
                     st.session_state["mask_prompts_positivos"].pop()
                     changed = True
-                elif tipo == "Negativo" and st.session_state.get("mask_prompts_negativos"):
+                elif tipo == "Exterior" and st.session_state.get("mask_prompts_negativos"):
                     st.session_state["mask_prompts_negativos"].pop()
                     changed = True
                 if changed:
