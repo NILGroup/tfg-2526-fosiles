@@ -32,7 +32,9 @@ _DEFAULT_STATE = {
     "fuerza_mostrar_indice": None,
     "mask_table_selection": None, # Estado de la selección en la tabla de máscaras
     "mascaras_generadas": [], # Máscaras generadas
-    "mask_prompt_tipo": "Interior", # Tipo de prompt (interior, exterior o caja)
+    "mask_tab_activa": "Puntos",    # Pestaña activa en modo máscaras (Puntos | Caja)
+    "mask_prompt_subtipo": "Interior", # Sub-tipo de punto (Interior | Exterior)
+    "mask_prompt_tipo": "Interior", # Tipo efectivo derivado de tab + subtipo
     "mask_prompts_positivos": [],
     "mask_prompts_negativos": [],
     "mask_prompt_canvas_key": 0, # Key de reinicio del canvas de prompts (modo máscaras)

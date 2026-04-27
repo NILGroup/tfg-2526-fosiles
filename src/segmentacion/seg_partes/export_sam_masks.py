@@ -283,9 +283,9 @@ def write_stage(stage_name: str, cands, base_img: np.ndarray, out_dir: Path, row
         )
 
 
-def export_masks_raw(image_path: Path, checkpoint: str, out_dir: Path, cfg: PipelineConfig) -> Path:
+def export_masks_raw(image_path: Path, checkpoint: str, out_dir: Path, cfg: PipelineConfig, device=None) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
-    seg = TrilobiteSegmenter(checkpoint_path=checkpoint)
+    seg = TrilobiteSegmenter(checkpoint_path=checkpoint, device=device)
     anns = seg.generar_mascaras_automaticas(
         str(image_path),
         points_per_side=cfg.points_per_side,
@@ -320,9 +320,9 @@ def export_masks_raw(image_path: Path, checkpoint: str, out_dir: Path, cfg: Pipe
     return csv_path
 
 
-def export_masks_pipeline(image_path: Path, checkpoint: str, out_dir: Path, cfg: PipelineConfig) -> Path:
+def export_masks_pipeline(image_path: Path, checkpoint: str, out_dir: Path, cfg: PipelineConfig, device=None) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
-    seg = TrilobiteSegmenter(checkpoint_path=checkpoint)
+    seg = TrilobiteSegmenter(checkpoint_path=checkpoint, device=device)
 
     img, masks, box, scores = seg.segmentar_por_caja(str(image_path))
     best_mask, _ = seg.seleccionar_mejor_mascara_ponderada(masks, scores, box)
@@ -390,6 +390,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="pipeline",
         help="raw: SAM automatico global. pipeline: ROI + puntos +/- + filtros del notebook.",
     )
+    p.add_argument("--device", default=None, help="Dispositivo: cpu, cuda o mps. Por defecto autodetecta.")
     p.add_argument("--roi-margin", type=int, default=35)
     p.add_argument("--min-inside", type=float, default=0.92)
     p.add_argument("--min-rel-area", type=float, default=0.015)
@@ -432,9 +433,9 @@ def main() -> None:
     )
 
     if args.mode == "raw":
-        csv_path = export_masks_raw(image_path=image_path, checkpoint=args.checkpoint, out_dir=out_dir, cfg=cfg)
+        csv_path = export_masks_raw(image_path=image_path, checkpoint=args.checkpoint, out_dir=out_dir, cfg=cfg, device=args.device)
     else:
-        csv_path = export_masks_pipeline(image_path=image_path, checkpoint=args.checkpoint, out_dir=out_dir, cfg=cfg)
+        csv_path = export_masks_pipeline(image_path=image_path, checkpoint=args.checkpoint, out_dir=out_dir, cfg=cfg, device=args.device)
 
     print(f"Export completado en: {out_dir}")
     print(f"Metadatos: {csv_path}")

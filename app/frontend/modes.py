@@ -450,8 +450,9 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
     # Índice único para operaciones que requieren una sola selección
     seleccion_indice = selected_indices[0] if len(selected_indices) == 1 else -1
 
-    # tipo se lee antes de renderizar el radio (session_state persiste entre reruns)
-    tipo = st.session_state.get("mask_prompt_tipo", "Interior")
+    # tipo se deriva de la pestaña activa y del sub-radio de puntos
+    _tab = st.session_state.get("mask_tab_activa", "Puntos")
+    tipo = "Caja" if _tab == "Caja" else st.session_state.get("mask_prompt_subtipo", "Interior")
 
     # En modo máscaras priorizamos flujo rápido de prompts/cajas:
     # la edición interactiva solo se activa de forma explícita con toggle.
@@ -572,33 +573,32 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 )
         elif tipo == "Caja":
             st.info(
-                """
-                **Caja (delimitación rápida):**
-                Arrastra una caja sobre la región de interés y pulsa **Generar máscara**.
-                Es el flujo más directo para segmentar una estructura concreta.
-                """
+                "**Caja:** arrastra sobre la región de interés y pulsa **Generar máscara**."
             )
         else:
             st.info(
-                """
-                **Refinamiento por prompts:**
-                Usa puntos **positivos** para incluir y **negativos** para excluir zonas.
-                Después pulsa el botón **Generar máscara** para obtener segmentación y medidas automáticas.
-                """
+                "**Puntos:** clic para añadir puntos **Interior** (incluir) o **Exterior** (excluir). "
+                "Pulsa **Generar máscara** cuando estés listo."
             )
 
         with st.expander("Ver guía detallada", expanded=False):
             st.markdown(
                 """
-                **Segmentación manual:**
-                1. Elige el tipo de prompt: **Interior** (incluir), **Exterior** (excluir) o **Caja** (delimitación rectangular).
-                2. Añade prompts sobre la imagen según el tipo seleccionado.
-                3. Pulsa **Generar máscara** para ejecutar la segmentación y obtener medidas.
+                **Segmentación manual — Puntos:**
+                1. Selecciona **Interior** para marcar zonas a incluir o **Exterior** para excluir.
+                2. Haz clic sobre la imagen para añadir puntos.
+                3. Pulsa **Generar máscara** para obtener la segmentación y medidas.
+                4. Usa **Deshacer último** o **Eliminar todos** para corregir los puntos.
+
+                **Segmentación manual — Caja:**
+                1. Cambia al modo **Caja** con el selector superior.
+                2. Arrastra sobre la región de interés para definir la caja.
+                3. Pulsa **Generar máscara**. Usa **Limpiar caja** para empezar de nuevo.
+
+                **General:**
                 4. Revisa en la tabla cada resultado con su **ancho** y **alto** en mm.
-                5. Usa **Deshacer último prompt** o **Eliminar prompts** para corregir.
-                6. Puedes seleccionar máscaras en la tabla para visualizarlas y gestionar etiquetas/borrado.
-                7. Activa **Editar medidas de la máscara seleccionada** cuando quieras ajustar líneas.
-                   Desactívalo para volver al flujo rápido de prompts/cajas.
+                5. Puedes seleccionar máscaras en la tabla para visualizarlas.
+                6. Activa **Editar medidas de la máscara seleccionada** para ajustar líneas.
 
                 **Segmentación automática (Máscaras automáticas):**
                 - Calcula automáticamente las partes anatómicas del trilobite a partir de su silueta.
@@ -711,65 +711,79 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
     # Tabla con las máscaras generadas
     with contenedor_lista_medidas:
+        # ── Selector de modo: Puntos | Caja ──────────────────────────────────
         st.radio(
             "Tipo de prompt para el siguiente clic",
-            ["Interior", "Exterior", "Caja"],
+            ["Puntos", "Caja"],
             horizontal=True,
-            key="mask_prompt_tipo",
+            key="mask_tab_activa",
         )
 
-        # 3 columnas para los botones de acción
-        col_a, col_b, col_c = st.columns(3)
+        if st.session_state.get("mask_tab_activa", "Puntos") == "Puntos":
+            # Sub-selector Interior / Exterior
+            st.radio(
+                "Tipo de punto",
+                ["Interior", "Exterior"],
+                horizontal=True,
+                key="mask_prompt_subtipo",
+            )
 
-        # Botón para generar máscara con los prompts acumulados
-        with col_a:
-            if st.button("Generar máscara", type="primary", use_container_width=True):
-                positivos = st.session_state.get("mask_prompts_positivos", [])
-                negativos = st.session_state.get("mask_prompts_negativos", [])
+            col_a, col_b, col_c = st.columns(3)
 
-                # Flujo de caja/prompts independiente de la selección de tabla:
-                # no forzar actualización de la fila seleccionada solo por estar seleccionada.
-                idx_actualizar = None
-                box = st.session_state.get("mask_box_canvas")
+            with col_a:
+                if st.button("Generar máscara", type="primary", use_container_width=True, key="btn_gen_puntos"):
+                    positivos = st.session_state.get("mask_prompts_positivos", [])
+                    negativos = st.session_state.get("mask_prompts_negativos", [])
+                    if not positivos and not negativos:
+                        st.warning("Añade al menos un punto antes de generar.")
+                    else:
+                        with st.spinner("Generando máscara..."):
+                            _generar_mascara(st, image_file, positivos, negativos, None, actualizar_indice=None)
+                        st.rerun()
 
-                if not positivos and not negativos and box is None:
-                    st.warning("Añade al menos un prompt (positivo, negativo o caja).")
-                else:
-                    with st.spinner("Generando máscara..."):
-                        _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indice=idx_actualizar)
-                    st.session_state["mask_box_canvas"] = None
-                    st.rerun()
+            with col_b:
+                if st.button("Deshacer último", use_container_width=True, key="btn_undo_puntos"):
+                    subtipo = st.session_state.get("mask_prompt_subtipo", "Interior")
+                    changed = False
+                    if subtipo == "Interior" and st.session_state.get("mask_prompts_positivos"):
+                        st.session_state["mask_prompts_positivos"].pop()
+                        changed = True
+                    elif subtipo == "Exterior" and st.session_state.get("mask_prompts_negativos"):
+                        st.session_state["mask_prompts_negativos"].pop()
+                        changed = True
+                    if changed:
+                        st.session_state["mask_widget_key"] += 1
+                        st.rerun()
 
-        # Botón para deshacer el último prompt añadido
-        with col_b:
-            if st.button("Deshacer último prompt", use_container_width=True):
-                tipo = st.session_state.get("mask_prompt_tipo", "Interior")
-                changed = False
-                if tipo == "Caja" and st.session_state.get("mask_box_canvas") is not None:
-                    st.session_state["mask_box_canvas"] = None
-                    st.session_state["mask_box_clicks"] = []
-                    changed = True
-                elif tipo == "Interior" and st.session_state.get("mask_prompts_positivos"):
-                    st.session_state["mask_prompts_positivos"].pop()
-                    changed = True
-                elif tipo == "Exterior" and st.session_state.get("mask_prompts_negativos"):
-                    st.session_state["mask_prompts_negativos"].pop()
-                    changed = True
-                if changed:
+            with col_c:
+                if st.button("Eliminar todos", use_container_width=True, key="btn_clear_puntos"):
+                    st.session_state["mask_prompts_positivos"] = []
+                    st.session_state["mask_prompts_negativos"] = []
+                    st.session_state["ultimo_click_mascara"] = None
+                    st.session_state["mask_prompt_canvas_key"] = st.session_state.get("mask_prompt_canvas_key", 0) + 1
                     st.session_state["mask_widget_key"] += 1
                     st.rerun()
 
-        # Botón para limpiar todos los prompts acumulados
-        with col_c:
-            if st.button("Eliminar prompts", use_container_width=True):
-                st.session_state["mask_prompts_positivos"] = []
-                st.session_state["mask_prompts_negativos"] = []
-                st.session_state["mask_box_clicks"] = []
-                st.session_state["mask_box_canvas"] = None
-                st.session_state["ultimo_click_mascara"] = None
-                st.session_state["mask_prompt_canvas_key"] = st.session_state.get("mask_prompt_canvas_key", 0) + 1
-                st.session_state["mask_widget_key"] += 1
-                st.rerun()
+        else:  # Caja
+            col_a, col_b = st.columns(2)
+
+            with col_a:
+                if st.button("Generar máscara", type="primary", use_container_width=True, key="btn_gen_caja"):
+                    box = st.session_state.get("mask_box_canvas")
+                    if box is None:
+                        st.warning("Dibuja una caja sobre la imagen antes de generar.")
+                    else:
+                        with st.spinner("Generando máscara..."):
+                            _generar_mascara(st, image_file, [], [], box, actualizar_indice=None)
+                        st.session_state["mask_box_canvas"] = None
+                        st.rerun()
+
+            with col_b:
+                if st.button("Limpiar caja", use_container_width=True, key="btn_clear_caja"):
+                    st.session_state["mask_box_clicks"] = []
+                    st.session_state["mask_box_canvas"] = None
+                    st.session_state["mask_widget_key"] += 1
+                    st.rerun()
 
         # ── Segmentación automática de partes ────────────────────────────────
         col_auto_a, col_auto_b = st.columns([3, 1])
