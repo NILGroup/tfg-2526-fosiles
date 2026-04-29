@@ -42,6 +42,7 @@ _DEFAULT_STATE = {
     "mask_box_canvas": None, # Caja dibujada con arrastre en el canvas
     "mask_widget_key": 0, # Clave para forzar actualización de componentes
     "ultimo_click_mascara": None, # Último click/prompt hecho por el usuario
+    "mask_solo_contorno": False, # Si True, pinta solo el contorno de las máscaras
     # --- Segmentación automática de partes ---
     "auto_partes_resultado": None, # Resultado de segmentar_partes_automatico()
     "auto_partes_vista": "Cefalón / Tórax / Pigidio", # Clasificación activa en el overlay

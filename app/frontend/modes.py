@@ -4,6 +4,7 @@ de máscaras, incluyendo manejo de clics y sincronización con el estado."""
 from streamlit_image_coordinates import streamlit_image_coordinates
 import streamlit.components.v1 as _components
 from PIL import Image, ImageDraw
+import cv2
 import math
 import base64
 import os
@@ -482,14 +483,16 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             return Image.open(BytesIO(img_orig_bytes)).convert("RGB")
         return Image.open(image_file).convert("RGB")
 
+    solo_contorno = st.session_state.get("mask_solo_contorno", False)
+
     if len(selected_indices) == 0:
         base_img = _get_orig_rgb()
-    elif len(selected_indices) == 1:
+    elif len(selected_indices) == 1 and not solo_contorno:
         e = mascaras_generadas[selected_indices[0]]
         base_img = e["img"].convert("RGB") if e.get("img") else _get_orig_rgb()
     else:
-        # Superponer cada máscara seleccionada con un color distinto
         base_img = _get_orig_rgb().convert("RGBA")
+        draw_overlay = ImageDraw.Draw(base_img)
         for ci, idx in enumerate(selected_indices):
             e = mascaras_generadas[idx]
             mask_bytes = e.get("mask_bytes")
@@ -497,10 +500,20 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 continue
             mask_arr = np.array(Image.open(BytesIO(mask_bytes)).convert("L"))
             r, g, b, a_val = _OVERLAY_COLORS[ci % len(_OVERLAY_COLORS)]
-            overlay = Image.new("RGBA", base_img.size, (r, g, b, 0))
-            alpha_arr = (mask_arr > 127).astype(np.uint8) * a_val
-            overlay.putalpha(Image.fromarray(alpha_arr, "L"))
-            base_img = Image.alpha_composite(base_img, overlay)
+            if solo_contorno:
+                mask_u8 = (mask_arr > 127).astype(np.uint8)
+                contornos, _ = cv2.findContours(mask_u8, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                if contornos:
+                    cnt = max(contornos, key=cv2.contourArea)
+                    pts = [(int(p[0][0]), int(p[0][1])) for p in cnt]
+                    if len(pts) > 1:
+                        draw_overlay.line(pts + [pts[0]], fill=(r, g, b, 255), width=3)
+            else:
+                overlay = Image.new("RGBA", base_img.size, (r, g, b, 0))
+                alpha_arr = (mask_arr > 127).astype(np.uint8) * a_val
+                overlay.putalpha(Image.fromarray(alpha_arr, "L"))
+                base_img = Image.alpha_composite(base_img, overlay)
+                draw_overlay = ImageDraw.Draw(base_img)
         base_img = base_img.convert("RGB")
         
     # Redimensionar la imagen al tamaño del visor manteniendo la relación de aspecto
@@ -890,6 +903,15 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
         # Mostrar tabla de máscaras/cajas generadas
         if st.session_state.get("mascaras_generadas"):
+            solo_contorno_check = st.checkbox(
+                "Pintar solo contorno",
+                value=st.session_state.get("mask_solo_contorno", False),
+                key="chk_solo_contorno",
+            )
+            if solo_contorno_check != st.session_state.get("mask_solo_contorno", False):
+                st.session_state["mask_solo_contorno"] = solo_contorno_check
+                st.rerun()
+
             col_sel_all, col_desel_all = st.columns(2)
             with col_sel_all:
                 if st.button("☑ Seleccionar todas", use_container_width=True):
@@ -914,6 +936,8 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     "Etiqueta": m["label"],
                     "Ancho (mm)": medidas.get("ancho_mm", "") or "",
                     "Alto (mm)": medidas.get("alto_mm", "") or "",
+                    "Área (mm²)": medidas.get("area_mm2", "") or "",
+                    "Perímetro (mm)": medidas.get("perimetro_mm", "") or "",
                 })
 
             editor_key = f"mask_data_editor_{st.session_state['mask_table_widget_key']}"
@@ -926,6 +950,8 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     "Etiqueta": st.column_config.TextColumn("Etiqueta", disabled=True),
                     "Ancho (mm)": st.column_config.TextColumn("Ancho (mm)", disabled=True),
                     "Alto (mm)": st.column_config.TextColumn("Alto (mm)", disabled=True),
+                    "Área (mm²)": st.column_config.TextColumn("Área (mm²)", disabled=True),
+                    "Perímetro (mm)": st.column_config.TextColumn("Perímetro (mm)", disabled=True),
                 },
                 use_container_width=True,
             )
@@ -951,7 +977,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 with st.popover("Exportar", use_container_width=True):
                     buf = io.StringIO()
                     writer = csv.writer(buf)
-                    writer.writerow(["tipo", "etiqueta", "ancho_mm", "alto_mm", "dist_mm"])
+                    writer.writerow(["tipo", "etiqueta", "ancho_mm", "alto_mm", "area_mm2", "perimetro_mm", "dist_mm"])
                     for m in mascaras:
                         med = m.get("medidas") or {}
                         writer.writerow([
@@ -959,6 +985,8 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                             m.get("label", ""),
                             med.get("ancho_mm", ""),
                             med.get("alto_mm", ""),
+                            med.get("area_mm2", ""),
+                            med.get("perimetro_mm", ""),
                             "",
                         ])
                     for med in mediciones:
@@ -979,6 +1007,8 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                                 "etiqueta": m.get("label"),
                                 "ancho_mm": (m.get("medidas") or {}).get("ancho_mm"),
                                 "alto_mm": (m.get("medidas") or {}).get("alto_mm"),
+                                "area_mm2": (m.get("medidas") or {}).get("area_mm2"),
+                                "perimetro_mm": (m.get("medidas") or {}).get("perimetro_mm"),
                                 "n_prompts_positivos": m.get("n_pos", 0),
                                 "n_prompts_negativos": m.get("n_neg", 0),
                             }

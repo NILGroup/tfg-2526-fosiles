@@ -79,9 +79,20 @@ class Medidor:
                 mejor_y_min = y_min
                 mejor_y_max = y_max
 
+        cnt = contorno.obtener_contorno(binaria)
+        area_mm2 = None
+        perimetro_mm = None
+        if cnt is not None:
+            area_px = float(cv2.contourArea(cnt))
+            perim_px = float(cv2.arcLength(cnt, True))
+            area_mm2 = round(area_px / (px_mm ** 2), 2)
+            perimetro_mm = round(perim_px / px_mm, 2)
+
         return {
             "ancho_mm": round(max_ancho_px / px_mm, 2),
             "alto_mm": round(max_alto_px / px_mm, 2),
+            "area_mm2": area_mm2,
+            "perimetro_mm": perimetro_mm,
             "linea_ancho": {
                 "p1": (mejor_x_min, mejor_fila),
                 "p2": (mejor_x_max, mejor_fila),
