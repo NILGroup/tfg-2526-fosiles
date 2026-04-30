@@ -7,6 +7,25 @@ import numpy as np
 from src.segmentacion.seg_partes.auto_partes import compute_pca_axes
 
 
+def _clip01(value: float) -> float:
+	"""Normaliza a [0, 1] con recorte."""
+	return float(np.clip(value, 0.0, 1.0))
+
+
+def _inv_lin01(value: float, span: float) -> float:
+	"""Mapea linealmente a [0, 1] y lo invierte: 1 - value/span."""
+	if span <= 0:
+		return 0.0
+	return _clip01(1.0 - value / span)
+
+
+def _centered_lin01(value: float, center: float, span: float) -> float:
+	"""Puntaje máximo en center y decae linealmente con span."""
+	if span <= 0:
+		return 0.0
+	return _clip01(1.0 - abs(value - center) / span)
+
+
 def _to_mask_bool(mask: np.ndarray) -> np.ndarray:
 	"""Normaliza una máscara a binaria booleana."""
 	if mask is None:
@@ -145,10 +164,10 @@ def inferir_etiqueta_por_mascara(
 		# --- Cefalón ---
 		# Filtros: centroide por encima de la mitad y área relativa mínima del 20%
 		if pos_long <= 0.50 and rel_area >= 0.20:
-			ant_bonus = float(np.clip(1.0 - pos_long / 0.70, 0.0, 1.0)) # mejor cuanto más cerca del extremo anterior
-			area_bonus = max(0.0, 1.0 - abs(rel_area - 0.30) / 0.20) # mejor cuanto más cerca del área objetivo
-			edge_bonus = float(np.clip(edge_touch / 0.15, 0.0, 1.0)) # mejor cuanto más contacto con el borde
-			width_bonus = float(np.clip((width_ratio - 0.8) / 1.2, 0.0, 1.0)) # mejor cuanto más ancho que largo (semicircular)
+			ant_bonus = _inv_lin01(pos_long, 0.70) # mejor cuanto más cerca del extremo anterior
+			area_bonus = _centered_lin01(rel_area, 0.30, 0.20) # mejor cuanto más cerca del área objetivo
+			edge_bonus = _clip01(edge_touch / 0.15) # mejor cuanto más contacto con el borde
+			width_bonus = _clip01((width_ratio - 0.8) / 1.2) # mejor cuanto más ancho que largo (semicircular)
 			sc = (
 				0.30 * ant_bonus
 				+ 0.40 * width_bonus
@@ -162,10 +181,10 @@ def inferir_etiqueta_por_mascara(
 		# --- Tórax ---
 		# Esperamos tórax céntrico y no excesivamente fino (no es lóbulo axial)
 		if lateral_norm <= 0.40 and mask_width_frac >= 0.30:
-			band_t = max(0.0, 1.0 - abs(pos_long - 0.60) / 0.30) # mejor cuanto más cerca del centro longitudinal
-			area_bonus_t = max(0.0, 1.0 - abs(rel_area - 0.40) / 0.40) # mejor cuanto más cerca del área objetivo
-			edge_clip_t = float(np.clip(edge_touch / 0.15, 0.0, 1.0)) # mejor cuanto más contacto con el borde
-			center_bonus_t = float(np.clip(1.0 - lateral_norm / 0.35, 0.0, 1.0)) # mejor cuanto más centrado lateralmente
+			band_t = _centered_lin01(pos_long, 0.60, 0.30) # mejor cuanto más cerca del centro longitudinal
+			area_bonus_t = _centered_lin01(rel_area, 0.40, 0.40) # mejor cuanto más cerca del área objetivo
+			edge_clip_t = _clip01(edge_touch / 0.15) # mejor cuanto más contacto con el borde
+			center_bonus_t = _inv_lin01(lateral_norm, 0.35) # mejor cuanto más centrado lateralmente
 			sc_torax = (
 				0.15 * band_t
 				+ 0.25 * area_bonus_t
@@ -178,10 +197,10 @@ def inferir_etiqueta_por_mascara(
 		# --- Pigidio ---
 		# Centroide en la parte posterior, área pequeña
 		if pos_long > 0.50 and rel_area < 0.40:
-			post_bonus = float(np.clip((pos_long - 0.60) / 0.35, 0.0, 1.0)) # mejor cuanto más cerca del extremo posterior
-			area_bonus_p = max(0.0, 1.0 - abs(rel_area - 0.10) / 0.20) # mejor cuanto más cerca del área objetivo
-			width_bonus_p = float(np.clip((width_ratio - 0.8) / 1.2, 0.0, 1.0)) # mejor cuanto más ancho que largo
-			edge_bonus_p = float(np.clip(edge_touch / 0.15, 0.0, 1.0)) # mejor cuanto más contacto con el borde
+			post_bonus = _clip01((pos_long - 0.60) / 0.35) # mejor cuanto más cerca del extremo posterior
+			area_bonus_p = _centered_lin01(rel_area, 0.10, 0.20) # mejor cuanto más cerca del área objetivo
+			width_bonus_p = _clip01((width_ratio - 0.8) / 1.2) # mejor cuanto más ancho que largo
+			edge_bonus_p = _clip01(edge_touch / 0.15) # mejor cuanto más contacto con el borde
 			sc_pig = (
 				0.40 * post_bonus
 				+ 0.30 * width_bonus_p
@@ -193,11 +212,11 @@ def inferir_etiqueta_por_mascara(
 		# --- Glabela ---
 		# Región interna del cefalón: anterior, pequeña, céntrica y sin tocar borde exterior
 		if pos_long <= 0.45 and rel_area <= 0.20 and lateral_norm <= 0.30:
-			inside_cephalon_bonus = float(np.clip(1.0 - pos_long / 0.45, 0.0, 1.0))
-			non_edge_bonus = float(np.clip(1.0 - edge_touch / 0.08, 0.0, 1.0))
-			small_area_bonus = max(0.0, 1.0 - abs(rel_area - 0.07) / 0.07)
-			compact_bonus = float(np.clip(1.0 - abs(width_ratio - 0.95) / 0.45, 0.0, 1.0))
-			center_bonus_g = float(np.clip(1.0 - lateral_norm / 0.22, 0.0, 1.0))
+			inside_cephalon_bonus = _inv_lin01(pos_long, 0.45)
+			non_edge_bonus = _inv_lin01(edge_touch, 0.08)
+			small_area_bonus = _centered_lin01(rel_area, 0.07, 0.07)
+			compact_bonus = _centered_lin01(width_ratio, 0.95, 0.45)
+			center_bonus_g = _inv_lin01(lateral_norm, 0.22)
 			sc_glabela = (
 				0.30 * inside_cephalon_bonus
 				+ 0.30 * non_edge_bonus
@@ -210,9 +229,9 @@ def inferir_etiqueta_por_mascara(
 		# --- Lóbulo axial ---
 		# Más estrecho y alargado longitudinalmente que el tórax
 		if 0.18 <= pos_long <= 0.92 and lateral_norm <= 0.38:
-			shape_bonus = float(np.clip((slender - 1.2) / 3.0, 0.0, 1.0)) # mejor cuanto más alargado que ancho
-			center_bonus = float(np.clip(1.0 - lateral_norm / 0.20, 0.0, 1.0)) # mejor cuanto más centrado lateralmente
-			narrow_bonus_ax = float(np.clip((0.55 - mask_width_frac) / 0.35, 0.0, 1.0)) # mejor cuanto más estrecho que el tórax
+			shape_bonus = _clip01((slender - 1.2) / 3.0) # mejor cuanto más alargado que ancho
+			center_bonus = _inv_lin01(lateral_norm, 0.20) # mejor cuanto más centrado lateralmente
+			narrow_bonus_ax = _clip01((0.55 - mask_width_frac) / 0.35) # mejor cuanto más estrecho que el tórax
 			sc_axial = (
 				0.30 * shape_bonus
 				+ 0.35 * center_bonus
@@ -223,10 +242,10 @@ def inferir_etiqueta_por_mascara(
 		# --- Pleurales ---
 		# Regiones laterales, finas y que tocan el borde, con forma más vertical que horizontal
 		if rel_area >= 0.15 and lateral_norm >= 0.20:
-			shape_bonus = float(np.clip((slender - 0.9) / 0.3, 0.0, 1.0)) # mejor cuanto más alargado que ancho
-			edge_bonus_pl = float(np.clip(edge_touch / 0.20, 0.0, 1.0)) # mejor cuanto más contacto con el borde
-			lateral_bonus = float(np.clip((lateral_norm - 0.18) / 0.45, 0.0, 1.0)) # mejor cuanto más lateral, pero con un margen para no penalizar demasiado regiones algo centradas
-			narrow_bonus = float(np.clip((0.62 - mask_width_frac) / 0.42, 0.0, 1.0)) # mejor cuanto más estrecho que el tórax
+			shape_bonus = _clip01((slender - 0.9) / 0.3) # mejor cuanto más alargado que ancho
+			edge_bonus_pl = _clip01(edge_touch / 0.20) # mejor cuanto más contacto con el borde
+			lateral_bonus = _clip01((lateral_norm - 0.18) / 0.45) # mejor cuanto más lateral, pero con un margen para no penalizar demasiado regiones algo centradas
+			narrow_bonus = _clip01((0.62 - mask_width_frac) / 0.42) # mejor cuanto más estrecho que el tórax
 			sc_pl = float(
 				np.clip(
 					0.30 * shape_bonus
@@ -248,10 +267,6 @@ def inferir_etiqueta_por_mascara(
 		# Ordenar puntuaciones
 		ordered = sorted(scores.items(), key=lambda x: x[1], reverse=True)
 		best_label, best_score = ordered[0]
-		second_score = ordered[1][1] if len(ordered) > 1 else 0.0
-		margin = best_score - second_score
-
-		print(f"Scores: {scores}, best: {best_label} ({best_score:.3f}), margin: {margin:.3f}")
 
 		# Filtro de confianza base
 		min_confidence = 0.35
