@@ -24,18 +24,14 @@ from app.frontend.rendering import (
     draw_scalebar,
 )
 from app.frontend.api_client import segmentar_con_prompts, segmentar_partes_automatico
-from src.segmentacion.seg_partes.auto_partes import (
-    SPLITS_LONG, LABELS_LONG,
-)
 
 # Colores RGBA para superponer múltiples máscaras con transparencia (modo máscara)
 _OVERLAY_COLORS = [
-        (255, 80,  80,  120),
-        (80,  200, 80,  120),
-        (80,  120, 255, 120),
-        (255, 200, 0,   120),
-        (200, 80,  200, 120),
-        (0,   200, 200, 120),
+        (28, 201, 188,  120), # azul claro
+        (25, 105, 191,  120), # azul medio
+        (217, 71, 63, 120), # anaranjado
+        (76, 189, 60, 120), # verde
+        (199, 58, 162, 120), # morado
     ]
 
 # Versión de build para forzar recarga del iframe del componente cuando cambia JS.
@@ -95,7 +91,7 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
                 2. Haz clic en el **segundo punto anatómico** para completar la medida.
                 3. La distancia se calcula automáticamente en **mm** usando la escala calibrada.
                 4. En la tabla puedes **renombrar** cada medida para dejar trazabilidad (ej.: ancho glabela, largo tórax).
-                5. Activa **✎ Editar puntos** para arrastrar los extremos de medidas ya guardadas.
+                5. Activa **Editar puntos** para arrastrar los extremos de medidas ya guardadas.
                 6. Usa el botón **Borrar todas** para reiniciar todas las mediciones del ejemplar actual.
                 """
             )
@@ -187,7 +183,7 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
         # Toggle para modo edición
         hay_mediciones = bool(st.session_state["mediciones"])
         st.toggle(
-            "✎ Editar puntos",
+            "Editar puntos",
             key="edit_mode_medicion",
             disabled=not hay_mediciones,
             help="Arrastra los extremos de las medidas para ajustar su posición",
@@ -485,11 +481,14 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
     solo_contorno = st.session_state.get("mask_solo_contorno", False)
 
+    # Si no hay máscaras seleccionadas, mostrar la imagen original
     if len(selected_indices) == 0:
         base_img = _get_orig_rgb()
+    # Si hay una sola máscara seleccionada, mostrar la imagen superpuesta de esa máscara
     elif len(selected_indices) == 1 and not solo_contorno:
         e = mascaras_generadas[selected_indices[0]]
         base_img = e["img"].convert("RGB") if e.get("img") else _get_orig_rgb()
+    # Si hay varias máscaras seleccionadas, superponerlas todas sobre la imagen original
     else:
         base_img = _get_orig_rgb().convert("RGBA")
         draw_overlay = ImageDraw.Draw(base_img)
@@ -500,6 +499,8 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 continue
             mask_arr = np.array(Image.open(BytesIO(mask_bytes)).convert("L"))
             r, g, b, a_val = _OVERLAY_COLORS[ci % len(_OVERLAY_COLORS)]
+
+            # Si el modo es solo contorno, dibujar la línea del contorno de la máscara
             if solo_contorno:
                 mask_u8 = (mask_arr > 127).astype(np.uint8)
                 contornos, _ = cv2.findContours(mask_u8, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -507,7 +508,8 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     cnt = max(contornos, key=cv2.contourArea)
                     pts = [(int(p[0][0]), int(p[0][1])) for p in cnt]
                     if len(pts) > 1:
-                        draw_overlay.line(pts + [pts[0]], fill=(r, g, b, 255), width=3)
+                        draw_overlay.line(pts + [pts[0]], fill=(r, g, b, 255), width=5)
+            # Si no es solo contorno, superponer la máscara con transparencia
             else:
                 overlay = Image.new("RGBA", base_img.size, (r, g, b, 0))
                 alpha_arr = (mask_arr > 127).astype(np.uint8) * a_val
@@ -624,7 +626,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             )
 
         st.toggle(
-            "✎ Editar medidas de la máscara seleccionada",
+            "Editar medidas de la máscara seleccionada",
             key="mask_edit_mode_manual",
             disabled=(seleccion_indice < 0),
             help=(

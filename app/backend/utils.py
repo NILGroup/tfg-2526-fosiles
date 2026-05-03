@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 import json
 
+MASKS_COLOR = (28, 201, 188) # Color para superponer las máscaras (RGB)
 
 def decode_image(contents: bytes) -> np.ndarray:
     """Decodifica una imagen a partir de un array de bytes utilizando OpenCV."""
@@ -38,12 +39,16 @@ def decode_png_base64_mask(mask_b64: str) -> np.ndarray:
 def overlay_mask(
     img: np.ndarray,
     mask: np.ndarray,
-    color: Tuple[int, int, int] = (255, 204, 0),
+    color: Tuple[int, int, int] = MASKS_COLOR,
     alpha: float = 0.3,
 ) -> np.ndarray:
     """Superpone una máscara sobre la imagen original con un color y transparencia especificados."""
     mask_visual = img.copy()
-    mask_visual[mask > 0] = color
+
+    # Convertir color de RGB a BGR para uso con OpenCV
+    color_bgr = (color[2], color[1], color[0]) 
+
+    mask_visual[mask > 0] = color_bgr
     return cv2.addWeighted(img, 1 - alpha, mask_visual, alpha, 0)
 
 def parse_points(raw: str) -> List[Tuple[float, float]]:

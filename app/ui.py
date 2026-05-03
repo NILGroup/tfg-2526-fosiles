@@ -6,6 +6,9 @@ from pathlib import Path
 import streamlit as st
 from PIL import Image
 
+from io import BytesIO
+import numpy as np
+
 # Añadir directorio raíz a sys.path para importar módulos
 project_root = Path(__file__).resolve().parents[1]
 if str(project_root) not in sys.path:
@@ -13,7 +16,7 @@ if str(project_root) not in sys.path:
 
 from app.frontend.config import ANCHO_VISOR
 from app.frontend.api_client import procesar_regla, segmentar_trilobite
-from app.frontend.state import init_state, reset_state, serializar_estado, deserializar_estado, save_state, load_state
+from app.frontend.state import init_state, reset_state, save_state, load_state
 from app.frontend.modes import render_medicion_mode, render_mask_mode
 from app.frontend.rendering import create_default_viewer_image
 import app.frontend.utils as utils

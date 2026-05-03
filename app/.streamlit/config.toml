@@ -1,0 +1,23 @@
+[theme]
+
+# Primary accent color.
+primaryColor = "#4e79a7"
+
+# Background color of the app.
+backgroundColor = "#FFFFFF"
+
+# Background color used for most interactive widgets.
+secondaryBackgroundColor = "#F0F2F6"
+
+# Color used for almost all text.
+textColor = "#262730"
+
+# Blue color used in the basic color palette.
+#
+# By default, this is #1c83e1 for the light theme and #0068c9 for the
+# dark theme.
+#
+# If a `blueColor` is provided, and `blueBackgroundColor` isn't, then
+# `blueBackgroundColor` will be derived from `blueColor` using 10%
+# opacity for the light theme and 20% opacity for the dark theme.
+blueColor = "#b729c4"

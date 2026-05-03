@@ -5,8 +5,10 @@ from typing import Any, Dict, List, Optional, Tuple
 from PIL import Image, ImageDraw, ImageFont
 
 MARGIN_ESCALA_REF = 24
+
+# Colores por defecto
 MEASUREMENTS_COLOR = "#00FFFF"
-ARROW_COLOR = "#FF3030"
+ARROW_COLOR = "#CB5254"
 
 
 def create_default_viewer_image(width: int, height: Optional[int] = None) -> Image.Image:
@@ -15,7 +17,7 @@ def create_default_viewer_image(width: int, height: Optional[int] = None) -> Ima
         height = int(width * 0.62)
 
     # Fondo suave con panel blanco central y texto de bienvenida
-    img = Image.new("RGBA", (width, height), (239, 241, 245, 255))
+    img = Image.new("RGBA", (width, height), (240, 242, 246, 1))
 
     return img.convert("RGB")
 
