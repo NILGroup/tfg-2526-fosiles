@@ -51,7 +51,7 @@ with col_der:
                 """
                 **Bienvenido/a.** Esta aplicación está diseñada para apoyar el trabajo de **morfometría en fósiles**.
 
-                Permite medir el trilobite de forma automática a partir de una foto que incluya una regla visible.
+                Permite medir el trilobites de forma automática a partir de una foto que incluya una regla visible.
                 Además, incluye herramientas interactivas para ajustar manualmente las mediciones o segmentar regiones 
                 anatómicas específicas, con el objetivo de obtener datos reproducibles y de alta calidad, además de ahorrar esfuerzo manual.
                 """
@@ -61,7 +61,7 @@ with col_der:
                 st.markdown(
                     """
                     1. Sube una imagen del ejemplar que incluya una **regla visible**.
-                    2. Pulsa el botón **Analizar imagen** para calibrar automáticamente la escala (px/mm).
+                    2. Pulsa el botón **Iniciar análisis** para calibrar automáticamente la escala (px/mm).
                     3. Interactúa con la imagen:
                         - **Modo Medición**: medir distancias puntuales y etiquetarlas.
                         - **Modo Máscaras**: segmentar regiones anatómicas y obtener ancho/alto automáticos.
@@ -129,7 +129,7 @@ if image_file:
 
     if st.session_state["step"] == 0:
         with contenedor_controles_modo:
-            boton_analizar = st.button("Analizar imagen", disabled=image_file is None)
+            boton_analizar = st.button("Iniciar análisis", disabled=image_file is None)
 
         image = Image.open(image_file).convert("RGB")
         contenedor_imagen.image(image, width="stretch")
@@ -179,12 +179,12 @@ if image_file:
                     text=f"Paso 1/2 completado: escala calibrada ({result_regla['ratio']:.2f} px/mm)",
                 )
 
-                # --- PASO 2: Segmentar el trilobite ---
+                # --- PASO 2: Segmentar el trilobites ---
                 barra_progreso.progress(
                     70,
-                    text="Paso 2/2: segmentando trilobite y calculando medidas...",
+                    text="Paso 2/2: segmentando trilobites y calculando medidas...",
                 )
-                # Llamada al backend para segmentar el trilobite y calcular ancho y alto automáticamente
+                # Llamada al backend para segmentar el trilobites y calcular ancho y alto automáticamente
                 result_trilo = segmentar_trilobite(
                     image_file,
                     st.session_state["img_orig_bytes"],
@@ -236,7 +236,7 @@ if image_file:
                     st.session_state["mascaras_generadas"] = [
                         {
                             "id": 1,
-                            "label": "Trilobite completo",
+                            "label": "Trilobites",
                             "n_pos": 0,
                             "n_neg": 0,
                             "img": result_trilo["img"],
@@ -251,8 +251,8 @@ if image_file:
                         text="Análisis completado. Cargando modo interactivo...",
                     )
                     st.session_state["analysis_feedback_once"] = (
-                        "Análisis completado: escala calibrada y medidas iniciales "
-                        "(alto y ancho) calculadas automáticamente."
+                        """**Análisis inicial completado**: escala y medidas iniciales
+                        (alto y ancho) calculadas automáticamente."""
                     )
 
                     st.rerun()

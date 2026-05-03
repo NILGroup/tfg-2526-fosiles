@@ -89,10 +89,10 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
                 """
                 1. Haz clic en el **primer punto anatómico**.
                 2. Haz clic en el **segundo punto anatómico** para completar la medida.
-                3. La distancia se calcula automáticamente en **mm** usando la escala calibrada.
+                3. La distancia se calcula automáticamente en **milímetros (mm)** usando la escala calibrada.
                 4. En la tabla puedes **renombrar** cada medida para dejar trazabilidad (ej.: ancho glabela, largo tórax).
-                5. Activa **Editar puntos** para arrastrar los extremos de medidas ya guardadas.
-                6. Usa el botón **Borrar todas** para reiniciar todas las mediciones del ejemplar actual.
+                5. Activa **Editar medidas** para modificar las medidas arrastrando sus extremos.
+                6. Usa el botón **Borrar todas** para eliminar todas las mediciones del ejemplar actual.
                 """
             )
 
@@ -183,10 +183,10 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
         # Toggle para modo edición
         hay_mediciones = bool(st.session_state["mediciones"])
         st.toggle(
-            "Editar puntos",
+            "Editar medidas",
             key="edit_mode_medicion",
             disabled=not hay_mediciones,
-            help="Arrastra los extremos de las medidas para ajustar su posición",
+            help="Arrastra los extremos de las medidas para ajustar su posición.",
         )
 
         # Lista de mediciones guardadas
@@ -458,7 +458,6 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
     edit_mode_mask = bool(
         st.session_state.get("mask_edit_mode_manual", False)
         and seleccion_indice >= 0
-        and tipo != "Caja"
     )
 
     # Resetear el último resultado de edición al cambiar de máscara (evita que el mismo
@@ -576,64 +575,47 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     partes.append("caja de segmentación")
             if partes:
                 st.info(
-                    f"**Máscara seleccionada:** arrastra los extremos de las "
-                    f"{' y '.join(partes)} para ajustar su posición. "
-                    "Los valores se recalculan automáticamente. "
-                    "Tras editar la caja, pulsa **Generar máscara** para re-segmentar."
+                    f"**Editar medidas:** arrastra los extremos de las "
+                    f"líneas de medición para ajustar su posición. "
+                    "Los valores se recalculan automáticamente."
                 )
             else:
                 st.info(
                     "**Máscara seleccionada.** Genera más prompts o pulsa **Generar máscara** "
                     "para refinar esta entrada."
                 )
-        elif tipo == "Caja":
-            st.info(
-                "**Caja:** arrastra sobre la región de interés y pulsa **Generar máscara**."
-            )
         else:
             st.info(
-                "**Puntos:** clic para añadir puntos **Interior** (incluir) o **Exterior** (excluir). "
-                "Pulsa **Generar máscara** cuando estés listo."
+                "**Modo Máscaras:** extrae las partes del trilobites y calcula sus medidas de forma automática o manual."
             )
 
         with st.expander("Ver guía detallada", expanded=False):
             st.markdown(
                 """
-                **Segmentación manual — Puntos:**
+                **Segmentación automática:**
+                - Calcula automáticamente las partes anatómicas del trilobites a partir de su silueta.
+                - Alterna entre dos visualizaciones rápidas con los selectores que aparecen tras el cálculo:
+                    - **Cefalón / tórax / pigidio**: división longitudinal (cabeza → cola).
+                    - **Lóbulo axial / pleurales**: división transversal (izquierda → derecha).
+
+                **Segmentación manual - Puntos:**
                 1. Selecciona **Interior** para marcar zonas a incluir o **Exterior** para excluir.
                 2. Haz clic sobre la imagen para añadir puntos.
                 3. Pulsa **Generar máscara** para obtener la segmentación y medidas.
-                4. Usa **Deshacer último** o **Eliminar todos** para corregir los puntos.
+                4. Usa **Deshacer último punto** o **Eliminar todos** para corregir los puntos.
 
-                **Segmentación manual — Caja:**
-                1. Cambia al modo **Caja** con el selector superior.
-                2. Arrastra sobre la región de interés para definir la caja.
-                3. Pulsa **Generar máscara**. Usa **Limpiar caja** para empezar de nuevo.
+                **Segmentación manual - Caja:**
+                1. Cambia al tipo de prompt **Caja** con el selector.
+                2. Haz clic y arrastra sobre la región de interés para definir la caja.
+                3. Pulsa **Generar máscara**.
+                4. Usa **Limpiar caja** para empezar de nuevo.
 
-                **General:**
-                4. Revisa en la tabla cada resultado con su **ancho** y **alto** en mm.
-                5. Puedes seleccionar máscaras en la tabla para visualizarlas.
-                6. Activa **Editar medidas de la máscara seleccionada** para ajustar líneas.
-
-                **Segmentación automática (Máscaras automáticas):**
-                - Calcula automáticamente las partes anatómicas del trilobite a partir de su silueta.
-                - Usa el eje principal de la máscara (PCA) para generar cajas y segmentar con SAM sin intervención manual.
-                - Alterna entre dos clasificaciones con el selector que aparece tras el cálculo:
-                    - **Cefalón / Tórax / Pigidio**: división longitudinal (cabeza → cola).
-                    - **Pleurales / Lóbulo axial**: división transversal (izq. → der.).
-                - Requiere haber segmentado previamente el trilobite completo.
+                **Revisión de resultados:**
+                - Revisa en la tabla cada resultado con sus métricas principales.
+                - Puedes seleccionar máscaras en la tabla para visualizarlas.
+                - Con una sola máscara seleccionada, activa **Editar medidas** para ajustar sus líneas de medición.
                 """
             )
-
-        st.toggle(
-            "Editar medidas de la máscara seleccionada",
-            key="mask_edit_mode_manual",
-            disabled=(seleccion_indice < 0),
-            help=(
-                "Activa para arrastrar líneas de medición de una única máscara seleccionada. "
-                "Desactiva para seguir añadiendo cajas/prompts."
-            ),
-        )
 
     with contenedor_imagen:
         if edit_mode_mask:
@@ -726,203 +708,221 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
     # Tabla con las máscaras generadas
     with contenedor_lista_medidas:
-        # ── Selector de modo: Puntos | Caja ──────────────────────────────────
-        st.radio(
-            "Tipo de prompt para el siguiente clic",
-            ["Puntos", "Caja"],
-            horizontal=True,
-            key="mask_tab_activa",
-        )
+        
+        tab_auto, tab_manual = st.tabs(["Segmentación automática", "Segmentación manual"])
+        
+        with tab_auto:
+            # ── Segmentación automática de partes ────────────────────────────────
+            st.info("Calcula automáticamente las partes anatómicas del trilobite a partir de su silueta completa.")
+            col_auto_a = st.container()
+            with col_auto_a:
+                _ya_generadas = st.session_state.get("auto_partes_resultado") is not None
+                _confirmar = st.session_state.get("_confirmar_regen_auto", False)
 
-        if st.session_state.get("mask_tab_activa", "Puntos") == "Puntos":
-            # Sub-selector Interior / Exterior
-            st.radio(
-                "Tipo de punto",
-                ["Interior", "Exterior"],
-                horizontal=True,
-                key="mask_prompt_subtipo",
-            )
-
-            col_a, col_b, col_c = st.columns(3)
-
-            with col_a:
-                if st.button("Generar máscara", type="primary", use_container_width=True, key="btn_gen_puntos"):
-                    positivos = st.session_state.get("mask_prompts_positivos", [])
-                    negativos = st.session_state.get("mask_prompts_negativos", [])
-                    if not positivos and not negativos:
-                        st.warning("Añade al menos un punto antes de generar.")
-                    else:
-                        with st.spinner("Generando máscara..."):
-                            _generar_mascara(st, image_file, positivos, negativos, None, actualizar_indice=None)
-                        st.rerun()
-
-            with col_b:
-                if st.button("Deshacer último", use_container_width=True, key="btn_undo_puntos"):
-                    subtipo = st.session_state.get("mask_prompt_subtipo", "Interior")
-                    changed = False
-                    if subtipo == "Interior" and st.session_state.get("mask_prompts_positivos"):
-                        st.session_state["mask_prompts_positivos"].pop()
-                        changed = True
-                    elif subtipo == "Exterior" and st.session_state.get("mask_prompts_negativos"):
-                        st.session_state["mask_prompts_negativos"].pop()
-                        changed = True
-                    if changed:
-                        st.session_state["mask_widget_key"] += 1
-                        st.rerun()
-
-            with col_c:
-                if st.button("Eliminar todos", use_container_width=True, key="btn_clear_puntos"):
-                    st.session_state["mask_prompts_positivos"] = []
-                    st.session_state["mask_prompts_negativos"] = []
-                    st.session_state["ultimo_click_mascara"] = None
-                    st.session_state["mask_prompt_canvas_key"] = st.session_state.get("mask_prompt_canvas_key", 0) + 1
-                    st.session_state["mask_widget_key"] += 1
-                    st.rerun()
-
-        else:  # Caja
-            col_a, col_b = st.columns(2)
-
-            with col_a:
-                if st.button("Generar máscara", type="primary", use_container_width=True, key="btn_gen_caja"):
-                    box = st.session_state.get("mask_box_canvas")
-                    if box is None:
-                        st.warning("Dibuja una caja sobre la imagen antes de generar.")
-                    else:
-                        with st.spinner("Generando máscara..."):
-                            _generar_mascara(st, image_file, [], [], box, actualizar_indice=None)
-                        st.session_state["mask_box_canvas"] = None
-                        st.rerun()
-
-            with col_b:
-                if st.button("Limpiar caja", use_container_width=True, key="btn_clear_caja"):
-                    st.session_state["mask_box_clicks"] = []
-                    st.session_state["mask_box_canvas"] = None
-                    st.session_state["mask_widget_key"] += 1
-                    st.rerun()
-
-        # ── Segmentación automática de partes ────────────────────────────────
-        col_auto_a, col_auto_b = st.columns([3, 1])
-        with col_auto_a:
-            _ya_generadas = st.session_state.get("auto_partes_resultado") is not None
-            _confirmar = st.session_state.get("_confirmar_regen_auto", False)
-
-            if _ya_generadas and _confirmar:
-                st.warning("¿Regenerar las máscaras automáticas? Las actuales se eliminarán de la tabla.")
-                col_ok, col_cancel = st.columns(2)
-                with col_ok:
-                    _ok = st.button("Regenerar", type="primary", use_container_width=True)
-                with col_cancel:
-                    if st.button("Cancelar", use_container_width=True):
-                        st.session_state["_confirmar_regen_auto"] = False
-                        st.rerun()
-                if not _ok:
-                    _ok = False
-            else:
-                _ok = st.button("Generar máscaras automáticas", use_container_width=True, type="primary")
-                if _ok and _ya_generadas:
-                    st.session_state["_confirmar_regen_auto"] = True
-                    st.rerun()
-
-            if _ok and (not _ya_generadas or _confirmar):
-                st.session_state["_confirmar_regen_auto"] = False
-                mask_trilo = st.session_state.get("mask_trilobite_bytes")
-                if not mask_trilo:
-                    st.warning("Primero segmenta el trilobite completo (paso anterior).")
+                if _ya_generadas and _confirmar:
+                    st.warning("¿Regenerar las máscaras automáticas? Las actuales se eliminarán de la tabla.")
+                    col_ok, col_cancel = st.columns(2)
+                    with col_ok:
+                        _ok = st.button("Regenerar", type="primary", use_container_width=True)
+                    with col_cancel:
+                        if st.button("Cancelar", use_container_width=True):
+                            st.session_state["_confirmar_regen_auto"] = False
+                            st.rerun()
+                    if not _ok:
+                        _ok = False
                 else:
-                    # Eliminar las máscaras automáticas previas de mascaras_generadas
-                    prev_long = st.session_state.get("auto_partes_indices_long", [])
-                    prev_trans = st.session_state.get("auto_partes_indices_trans", [])
-                    indices_a_borrar = set(prev_long + prev_trans)
-                    if indices_a_borrar:
-                        st.session_state["mascaras_generadas"] = [
-                            m for i, m in enumerate(st.session_state["mascaras_generadas"])
-                            if i not in indices_a_borrar
-                        ]
-                    with st.spinner("Calculando partes anatómicas…"):
-                        _res = segmentar_partes_automatico(
-                            image_file,
-                            st.session_state["img_orig_bytes"],
-                            mask_trilo,
-                            px_mm=st.session_state.get("ratio"),
-                        )
-                    if _res.get("error"):
-                        st.error(_res["error"])
-                    else:
-                        # Guardar para el overlay + radio toggle
-                        st.session_state["auto_partes_resultado"] = _res
-                        st.session_state["auto_partes_vista"] = "Cefalón / Tórax / Pigidio"
-                        st.session_state["_auto_partes_vista_prev"] = None
-                        # Añadir las 6 partes a mascaras_generadas y registrar índices
-                        _long_idx, _trans_idx = [], []
-                        for grupo, bucket in [(_res["resultados_long"], _long_idx), (_res["resultados_trans"], _trans_idx)]:
-                            for parte in grupo:
-                                if parte.get("img") is None:
-                                    continue
-                                idx = len(st.session_state["mascaras_generadas"])
-                                bucket.append(idx)
-                                num = idx + 1
-                                st.session_state["mascaras_generadas"].append({
-                                    "id":         num,
-                                    "label":      parte["label"],
-                                    "n_pos":      0,
-                                    "n_neg":      0,
-                                    "img":        parte["img"],
-                                    "img_bytes":  parte["img_bytes"],
-                                    "box":        parte.get("box"),
-                                    "mask_bytes": parte.get("mask_bytes"),
-                                    "medidas":    parte.get("medidas"),
-                                })
-                        st.session_state["auto_partes_indices_long"] = _long_idx
-                        st.session_state["auto_partes_indices_trans"] = _trans_idx
-                        st.session_state["mask_widget_key"] += 1
+                    _ok = st.button("Generar máscaras automáticas", use_container_width=True, type="primary")
+                    if _ok and _ya_generadas:
+                        st.session_state["_confirmar_regen_auto"] = True
                         st.rerun()
 
-        with col_auto_b:
+                if _ok and (not _ya_generadas or _confirmar):
+                    st.session_state["_confirmar_regen_auto"] = False
+                    mask_trilo = st.session_state.get("mask_trilobite_bytes")
+                    if not mask_trilo:
+                        st.warning("Primero segmenta el trilobite completo.")
+                    else:
+                        # Eliminar las máscaras automáticas previas de mascaras_generadas
+                        prev_long = st.session_state.get("auto_partes_indices_long", [])
+                        prev_trans = st.session_state.get("auto_partes_indices_trans", [])
+                        indices_a_borrar = set(prev_long + prev_trans)
+                        if indices_a_borrar:
+                            st.session_state["mascaras_generadas"] = [
+                                m for i, m in enumerate(st.session_state["mascaras_generadas"])
+                                if i not in indices_a_borrar
+                            ]
+                        with st.spinner("Calculando partes anatómicas…"):
+                            _res = segmentar_partes_automatico(
+                                image_file,
+                                st.session_state["img_orig_bytes"],
+                                mask_trilo,
+                                px_mm=st.session_state.get("ratio"),
+                            )
+                        if _res.get("error"):
+                            st.error(_res["error"])
+                        else:
+                            # Guardar para el overlay + radio toggle
+                            st.session_state["auto_partes_resultado"] = _res
+                            st.session_state["auto_partes_vista"] = "Cefalón / tórax / pigidio"
+                            st.session_state["_auto_partes_vista_prev"] = None
+                            # Añadir las 6 partes a mascaras_generadas y registrar índices
+                            _long_idx, _trans_idx = [], []
+                            for grupo, bucket in [(_res["resultados_long"], _long_idx), (_res["resultados_trans"], _trans_idx)]:
+                                for parte in grupo:
+                                    if parte.get("img") is None:
+                                        continue
+                                    idx = len(st.session_state["mascaras_generadas"])
+                                    bucket.append(idx)
+                                    num = idx + 1
+                                    st.session_state["mascaras_generadas"].append({
+                                        "id":         num,
+                                        "label":      parte["label"],
+                                        "n_pos":      0,
+                                        "n_neg":      0,
+                                        "img":        parte["img"],
+                                        "img_bytes":  parte["img_bytes"],
+                                        "box":        parte.get("box"),
+                                        "mask_bytes": parte.get("mask_bytes"),
+                                        "medidas":    parte.get("medidas"),
+                                    })
+                            st.session_state["auto_partes_indices_long"] = _long_idx
+                            st.session_state["auto_partes_indices_trans"] = _trans_idx
+                            st.session_state["mask_widget_key"] += 1
+                            st.rerun()
+
             if st.session_state.get("auto_partes_resultado"):
-                if st.button("✕ Limpiar", use_container_width=True):
-                    st.session_state["auto_partes_resultado"] = None
-                    st.session_state["_auto_partes_vista_prev"] = None
+                st.radio(
+                    "Visualización rápida",
+                    ["Cefalón / tórax / pigidio", "Lóbulo axial / pleurales", "Deseleccionar"],
+                    horizontal=True,
+                    key="auto_partes_vista",
+                )
+                _vista_nueva = st.session_state.get("auto_partes_vista")
+                _vista_prev  = st.session_state.get("_auto_partes_vista_prev")
+                if _vista_nueva != _vista_prev:
+                    st.session_state["_auto_partes_vista_prev"] = _vista_nueva
+                    if _vista_nueva == "Cefalón / tórax / pigidio":
+                        st.session_state["mask_selected_indices"] = list(st.session_state.get("auto_partes_indices_long", []))
+                    elif _vista_nueva == "Lóbulo axial / pleurales":
+                        st.session_state["mask_selected_indices"] = list(st.session_state.get("auto_partes_indices_trans", []))
+                    else:
+                        st.session_state["mask_selected_indices"] = []
                     st.rerun()
 
-        if st.session_state.get("auto_partes_resultado"):
+        with tab_manual:
+            if st.session_state.get("mask_tab_activa", "Puntos") == "Caja":
+                st.info("**Caja:** haz clic y arrastra sobre la región de interés. Al terminar, pulsa el botón **Generar máscara**.")
+            else:
+                st.info("**Puntos:** haz clic para añadir puntos de interior (incluir) o de exterior (excluir). Al terminar, pulsa el botón **Generar máscara**.")
+
+            # ── Selector de modo: Puntos | Caja ──────────────────────────────────
             st.radio(
-                "Máscaras a visualizar",
-                ["Cefalón / Tórax / Pigidio", "Lóbulos axial y pleurales", "Deseleccionar"],
+                "Tipo de prompt para el siguiente clic",
+                ["Puntos", "Caja"],
                 horizontal=True,
-                key="auto_partes_vista",
+                key="mask_tab_activa",
             )
-            _vista_nueva = st.session_state.get("auto_partes_vista")
-            _vista_prev  = st.session_state.get("_auto_partes_vista_prev")
-            if _vista_nueva != _vista_prev:
-                st.session_state["_auto_partes_vista_prev"] = _vista_nueva
-                if _vista_nueva == "Cefalón / Tórax / Pigidio":
-                    st.session_state["mask_selected_indices"] = list(st.session_state.get("auto_partes_indices_long", []))
-                elif _vista_nueva == "Lóbulos axial y pleurales":
-                    st.session_state["mask_selected_indices"] = list(st.session_state.get("auto_partes_indices_trans", []))
-                else:
-                    st.session_state["mask_selected_indices"] = []
-                st.rerun()
+
+            if st.session_state.get("mask_tab_activa", "Puntos") == "Puntos":
+                # Sub-selector Interior / Exterior
+                st.radio(
+                    "Tipo de punto",
+                    ["Interior", "Exterior"],
+                    horizontal=True,
+                    key="mask_prompt_subtipo",
+                )
+
+                col_a, col_b, col_c = st.columns(3)
+
+                with col_a:
+                    if st.button("Generar máscara", type="primary", use_container_width=True, key="btn_gen_puntos"):
+                        positivos = st.session_state.get("mask_prompts_positivos", [])
+                        negativos = st.session_state.get("mask_prompts_negativos", [])
+                        if not positivos and not negativos:
+                            st.warning("Añade al menos un punto antes de generar.")
+                        else:
+                            with st.spinner("Generando máscara..."):
+                                _generar_mascara(st, image_file, positivos, negativos, None, actualizar_indice=None)
+                            st.rerun()
+
+                with col_b:
+                    if st.button("Deshacer último punto", use_container_width=True, key="btn_undo_puntos"):
+                        subtipo = st.session_state.get("mask_prompt_subtipo", "Interior")
+                        changed = False
+                        if subtipo == "Interior" and st.session_state.get("mask_prompts_positivos"):
+                            st.session_state["mask_prompts_positivos"].pop()
+                            changed = True
+                        elif subtipo == "Exterior" and st.session_state.get("mask_prompts_negativos"):
+                            st.session_state["mask_prompts_negativos"].pop()
+                            changed = True
+                        if changed:
+                            st.session_state["mask_widget_key"] += 1
+                            st.rerun()
+
+                with col_c:
+                    if st.button("Eliminar todos", use_container_width=True, key="btn_clear_puntos"):
+                        st.session_state["mask_prompts_positivos"] = []
+                        st.session_state["mask_prompts_negativos"] = []
+                        st.session_state["ultimo_click_mascara"] = None
+                        st.session_state["mask_prompt_canvas_key"] = st.session_state.get("mask_prompt_canvas_key", 0) + 1
+                        st.session_state["mask_widget_key"] += 1
+                        st.rerun()
+
+            else:  # Caja
+                col_a, col_b = st.columns(2)
+
+                with col_a:
+                    if st.button("Generar máscara", type="primary", use_container_width=True, key="btn_gen_caja"):
+                        box = st.session_state.get("mask_box_canvas")
+                        if box is None:
+                            st.warning("Dibuja una caja sobre la imagen antes de generar.")
+                        else:
+                            with st.spinner("Generando máscara..."):
+                                _generar_mascara(st, image_file, [], [], box, actualizar_indice=None)
+                            st.session_state["mask_box_canvas"] = None
+                            st.rerun()
+
+                with col_b:
+                    if st.button("Limpiar caja", use_container_width=True, key="btn_clear_caja"):
+                        st.session_state["mask_box_clicks"] = []
+                        st.session_state["mask_box_canvas"] = None
+                        st.session_state["mask_widget_key"] += 1
+                        st.rerun()
 
         # Mostrar tabla de máscaras/cajas generadas
         if st.session_state.get("mascaras_generadas"):
-            solo_contorno_check = st.checkbox(
-                "Pintar solo contorno",
-                value=st.session_state.get("mask_solo_contorno", False),
-                key="chk_solo_contorno",
-            )
-            if solo_contorno_check != st.session_state.get("mask_solo_contorno", False):
-                st.session_state["mask_solo_contorno"] = solo_contorno_check
-                st.rerun()
+            col_edit, col_contorno, col_sel_all, col_desel_all = st.columns(4)
+            
+            with col_contorno:
+                solo_contorno_check = st.toggle(
+                    "Mostrar contorno",
+                    value=st.session_state.get("mask_solo_contorno", False),
+                    key="chk_solo_contorno",
+                    disabled=(len(selected_indices) == 0),
+                )
+                if solo_contorno_check != st.session_state.get("mask_solo_contorno", False):
+                    st.session_state["mask_solo_contorno"] = solo_contorno_check
+                    st.rerun()
 
-            col_sel_all, col_desel_all = st.columns(2)
+            with col_edit:
+                st.toggle(
+                    "Editar medidas",
+                    key="mask_edit_mode_manual",
+                    disabled=(seleccion_indice < 0),
+                    help=(
+                        "Activar para modificar líneas de medición de una única máscara seleccionada. Desactiva para seguir añadiendo cajas/prompts."
+                    ),
+                )
+
             with col_sel_all:
-                if st.button("☑ Seleccionar todas", use_container_width=True):
+                if st.button("☑ Seleccionar todas las filas", use_container_width=True):
                     n = len(st.session_state["mascaras_generadas"])
                     selected_indices = list(range(n))
                     st.session_state["mask_selected_indices"] = selected_indices
                     st.rerun()
+
             with col_desel_all:
-                if st.button("☐ Deseleccionar todas", use_container_width=True, disabled=len(selected_indices) == 0):
+                if st.button("☐ Deseleccionar todas las filas", use_container_width=True, disabled=len(selected_indices) == 0):
                     selected_indices = []
                     st.session_state["mask_selected_indices"] = selected_indices
                     st.rerun()
