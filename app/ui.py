@@ -15,6 +15,7 @@ from app.frontend.config import ANCHO_VISOR
 from app.frontend.api_client import procesar_regla, segmentar_trilobite
 from app.frontend.state import init_state, reset_state, serializar_estado, deserializar_estado, save_state, load_state
 from app.frontend.modes import render_medicion_mode, render_mask_mode
+from app.frontend.rendering import create_default_viewer_image
 import app.frontend.utils as utils
 
 
@@ -85,6 +86,10 @@ with col_der:
     contenedor_lista_medidas = st.container()
 
 # --- Lógica de la Aplicación ---
+if image_file is None:
+    placeholder = create_default_viewer_image(ANCHO_VISOR)
+    contenedor_imagen.image(placeholder, width="stretch")
+
 if image_file:
     utils.mostrar_metadatos_archivo(st, contenedor_metadatos, image_file.name)
 

@@ -8,6 +8,17 @@ MARGIN_ESCALA_REF = 24
 MEASUREMENTS_COLOR = "#00FFFF"
 ARROW_COLOR = "#FF3030"
 
+
+def create_default_viewer_image(width: int, height: Optional[int] = None) -> Image.Image:
+    """Crea un fondo por defecto para mostrar en el visor antes de cargar datos."""
+    if height is None:
+        height = int(width * 0.62)
+
+    # Fondo suave con panel blanco central y texto de bienvenida
+    img = Image.new("RGBA", (width, height), (239, 241, 245, 255))
+
+    return img.convert("RGB")
+
 # ----------------------------
 # ---- FUNCIONES PRIVADAS ----
 # ----------------------------
