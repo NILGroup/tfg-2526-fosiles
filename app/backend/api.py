@@ -28,7 +28,8 @@ from .schemas import (
     RespuestaError,
     RespuestaRegla,
     RespuestaTrilobite,
-    RespuestaPunto
+    RespuestaPunto,
+    RespuestaContorno
 )
 
 # --- Configuración del proyecto y carga del modelo -------------
@@ -206,6 +207,29 @@ def create_app() -> FastAPI:
                 resp.etiqueta_inferida = etiqueta_inferida
             return resp
 
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        except HTTPException:
+            raise
+        except Exception as exc:
+            return RespuestaError(error=str(exc))
+
+    # --- ENDPOINT CONTORNO DE MÁSCARA ------------------
+    @app.post(
+        "/obtener-contorno/",
+        response_model=Union[RespuestaContorno, RespuestaError],
+    )
+    async def obtener_contorno_mascara(
+        mascara: str = Form(...),
+    ):
+        """Calcula el contorno suavizado de una máscara PNG codificada en base64."""
+        try:
+            mask_uint8 = decode_png_base64_mask(mascara)
+            pts, error = services.obtener_contorno_mascara(mask_uint8)
+            if error or not pts:
+                return RespuestaError(error=error or "No se pudo calcular el contorno")
+
+            return RespuestaContorno(contorno=[[int(x), int(y)] for x, y in pts])
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
         except HTTPException:

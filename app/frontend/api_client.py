@@ -191,3 +191,21 @@ def segmentar_partes_automatico(
         "resultados_long":  _decode(data["resultados_long"]),
         "resultados_trans": _decode(data["resultados_trans"]),
     }
+
+
+def obtener_contorno(mask_bytes: bytes) -> Dict[str, Optional[object]]:
+    """Calcula el contorno suavizado de una máscara en el backend."""
+    data_payload = {
+        "mascara": base64.b64encode(mask_bytes).decode("utf-8"),
+    }
+
+    response = requests.post(f"{API_BASE_URL}/obtener-contorno/", data=data_payload)
+    if response.status_code != 200:
+        return {"error": f"HTTP {response.status_code}"}
+
+    data = response.json()
+    if not data.get("success", True):
+        return {"error": data.get("error", "Error al calcular el contorno")}
+
+    contorno = [(int(p[0]), int(p[1])) for p in data.get("contorno", [])]
+    return {"contorno": contorno}

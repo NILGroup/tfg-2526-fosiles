@@ -34,3 +34,9 @@ class RespuestaPunto(BaseModel):
     medidas: Optional[dict] = None
     etiqueta_inferida: Optional[str] = None
     mensaje: str = "Segmentación por punto exitosa"
+
+# Respuesta para el endpoint de contorno de máscara
+class RespuestaContorno(BaseModel):
+    success: bool = True
+    contorno: List[List[int]]
+    mensaje: str = "Contorno calculado"

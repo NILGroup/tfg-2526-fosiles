@@ -11,6 +11,7 @@ from src.deteccion_regla.puntos import AnalizadorRegla
 from src.segmentacion.trilo_segment import TrilobiteSegmenter
 from src.morfometria.morfometria import Medidor
 from src.segmentacion.inferencia_etiquetas import inferir_etiqueta_por_mascara
+from src.contorno.contorno import obtener_contorno
 from .utils import overlay_mask
 
 
@@ -201,3 +202,20 @@ class BackendServices:
         resultado["resultados_long"]  = _enriquecer(resultado["resultados_long"],  COLORS_LONG)
         resultado["resultados_trans"] = _enriquecer(resultado["resultados_trans"], COLORS_TRANS)
         return resultado
+
+    def obtener_contorno_mascara(
+        self, mask_uint8: np.ndarray
+    ) -> Tuple[Optional[List[Tuple[int, int]]], Optional[str]]:
+        """Calcula el contorno suavizado de una máscara binaria y lo devuelve como lista de puntos."""
+        if mask_uint8 is None or np.max(mask_uint8) == 0:
+            return None, "Máscara vacía o inválida"
+
+        contorno = obtener_contorno(mask_uint8)
+        if contorno is None:
+            return None, "No se pudo calcular el contorno"
+
+        pts = [(int(p[0][0]), int(p[0][1])) for p in contorno]
+        if len(pts) < 2:
+            return None, "Contorno insuficiente"
+
+        return pts, None

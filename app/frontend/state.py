@@ -100,6 +100,8 @@ def serializar_estado(session_state) -> dict:
             "n_neg": m.get("n_neg", 0),
             "medidas": m.get("medidas"),
         }
+        if m.get("contorno"):
+            entrada["contorno"] = [[int(p[0]), int(p[1])] for p in m["contorno"]]
         if m.get("box"):
             entrada["box"] = m["box"]
         if m.get("mask_bytes"):
@@ -156,6 +158,8 @@ def deserializar_estado(datos: dict) -> dict:
             "n_neg": m.get("n_neg", 0),
             "medidas": m.get("medidas"),
         }
+        if m.get("contorno"):
+            entrada["contorno"] = [tuple(p) for p in m["contorno"]]
         if m.get("box"):
             entrada["box"] = m["box"]
 

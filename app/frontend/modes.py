@@ -4,7 +4,6 @@ de máscaras, incluyendo manejo de clics y sincronización con el estado."""
 from streamlit_image_coordinates import streamlit_image_coordinates
 import streamlit.components.v1 as _components
 from PIL import Image, ImageDraw
-import cv2
 import math
 import base64
 import os
@@ -23,7 +22,11 @@ from app.frontend.rendering import (
     draw_scale,
     draw_scalebar,
 )
-from app.frontend.api_client import segmentar_con_prompts, segmentar_partes_automatico
+from app.frontend.api_client import (
+    segmentar_con_prompts,
+    segmentar_partes_automatico,
+    obtener_contorno,
+)
 
 # Colores RGBA para superponer múltiples máscaras con transparencia (modo máscara)
 _OVERLAY_COLORS = [
@@ -501,13 +504,17 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
             # Si el modo es solo contorno, dibujar la línea del contorno de la máscara
             if solo_contorno:
-                mask_u8 = (mask_arr > 127).astype(np.uint8)
-                contornos, _ = cv2.findContours(mask_u8, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-                if contornos:
-                    cnt = max(contornos, key=cv2.contourArea)
-                    pts = [(int(p[0][0]), int(p[0][1])) for p in cnt]
-                    if len(pts) > 1:
-                        draw_overlay.line(pts + [pts[0]], fill=(r, g, b, 255), width=5)
+                contorno = e.get("contorno")
+                if contorno is None:
+                    res = obtener_contorno(mask_bytes)
+                    if not res.get("error"):
+                        contorno = res.get("contorno")
+                        e["contorno"] = contorno
+                    else:
+                        e["contorno"] = []
+                        contorno = None
+                if contorno and len(contorno) > 1:
+                    draw_overlay.line(contorno + [contorno[0]], fill=(r, g, b, 255), width=5)
             # Si no es solo contorno, superponer la máscara con transparencia
             else:
                 overlay = Image.new("RGBA", base_img.size, (r, g, b, 0))
@@ -723,15 +730,15 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     st.warning("¿Regenerar las máscaras automáticas? Las actuales se eliminarán de la tabla.")
                     col_ok, col_cancel = st.columns(2)
                     with col_ok:
-                        _ok = st.button("Regenerar", type="primary", use_container_width=True)
+                        _ok = st.button("Regenerar", type="primary", width='content')
                     with col_cancel:
-                        if st.button("Cancelar", use_container_width=True):
+                        if st.button("Cancelar", width='content'):
                             st.session_state["_confirmar_regen_auto"] = False
                             st.rerun()
                     if not _ok:
                         _ok = False
                 else:
-                    _ok = st.button("Generar máscaras automáticas", use_container_width=True, type="primary")
+                    _ok = st.button("Generar máscaras automáticas", width='content', type="primary")
                     if _ok and _ya_generadas:
                         st.session_state["_confirmar_regen_auto"] = True
                         st.rerun()
@@ -835,7 +842,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 col_a, col_b, col_c = st.columns(3)
 
                 with col_a:
-                    if st.button("Generar máscara", type="primary", use_container_width=True, key="btn_gen_puntos"):
+                    if st.button("Generar máscara", type="primary", width='content', key="btn_gen_puntos"):
                         positivos = st.session_state.get("mask_prompts_positivos", [])
                         negativos = st.session_state.get("mask_prompts_negativos", [])
                         if not positivos and not negativos:
@@ -846,7 +853,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                             st.rerun()
 
                 with col_b:
-                    if st.button("Deshacer último punto", use_container_width=True, key="btn_undo_puntos"):
+                    if st.button("Deshacer último punto", width='content', key="btn_undo_puntos"):
                         subtipo = st.session_state.get("mask_prompt_subtipo", "Interior")
                         changed = False
                         if subtipo == "Interior" and st.session_state.get("mask_prompts_positivos"):
@@ -860,7 +867,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                             st.rerun()
 
                 with col_c:
-                    if st.button("Eliminar todos", use_container_width=True, key="btn_clear_puntos"):
+                    if st.button("Eliminar todos", width='content', key="btn_clear_puntos"):
                         st.session_state["mask_prompts_positivos"] = []
                         st.session_state["mask_prompts_negativos"] = []
                         st.session_state["ultimo_click_mascara"] = None
@@ -872,7 +879,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 col_a, col_b = st.columns(2)
 
                 with col_a:
-                    if st.button("Generar máscara", type="primary", use_container_width=True, key="btn_gen_caja"):
+                    if st.button("Generar máscara", type="primary", width='content', key="btn_gen_caja"):
                         box = st.session_state.get("mask_box_canvas")
                         if box is None:
                             st.warning("Dibuja una caja sobre la imagen antes de generar.")
@@ -883,7 +890,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                             st.rerun()
 
                 with col_b:
-                    if st.button("Limpiar caja", use_container_width=True, key="btn_clear_caja"):
+                    if st.button("Limpiar caja", width='content', key="btn_clear_caja"):
                         st.session_state["mask_box_clicks"] = []
                         st.session_state["mask_box_canvas"] = None
                         st.session_state["mask_widget_key"] += 1
@@ -915,14 +922,14 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 )
 
             with col_sel_all:
-                if st.button("☑ Seleccionar todas las filas", use_container_width=True):
+                if st.button("☑ Seleccionar todas las filas", width='content'):
                     n = len(st.session_state["mascaras_generadas"])
                     selected_indices = list(range(n))
                     st.session_state["mask_selected_indices"] = selected_indices
                     st.rerun()
 
             with col_desel_all:
-                if st.button("☐ Deseleccionar todas las filas", use_container_width=True, disabled=len(selected_indices) == 0):
+                if st.button("☐ Deseleccionar todas las filas", width='content', disabled=len(selected_indices) == 0):
                     selected_indices = []
                     st.session_state["mask_selected_indices"] = selected_indices
                     st.rerun()
@@ -955,7 +962,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     "Área (mm²)": st.column_config.TextColumn("Área (mm²)", disabled=True),
                     "Perímetro (mm)": st.column_config.TextColumn("Perímetro (mm)", disabled=True),
                 },
-                use_container_width=True,
+                width='content',
             )
 
             # Sincronizar checkboxes: session state y redibujar la imagen
@@ -976,7 +983,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 mascaras = st.session_state.get("mascaras_generadas", [])
                 mediciones = st.session_state.get("mediciones", [])
 
-                with st.popover("Exportar", use_container_width=True):
+                with st.popover("Exportar", width='content'):
                     buf = io.StringIO()
                     writer = csv.writer(buf)
                     writer.writerow(["tipo", "etiqueta", "ancho_mm", "alto_mm", "area_mm2", "perimetro_mm", "dist_mm"])
@@ -1032,14 +1039,14 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                         data=buf.getvalue().encode("utf-8"),
                         file_name=f"{nombre_base}_{timestamp}.csv",
                         mime="text/csv",
-                        use_container_width=True,
+                        width='content',
                     )
                     st.download_button(
                         label="Descargar JSON",
                         data=json.dumps(export, ensure_ascii=False, indent=2).encode("utf-8"),
                         file_name=f"{nombre_base}_{timestamp}.json",
                         mime="application/json",
-                        use_container_width=True,
+                        width='content',
                     )
 
             # Editar etiqueta y toggle de edición solo cuando hay exactamente una máscara seleccionada
@@ -1064,7 +1071,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 if st.button(
                     label_borrar,
                     key="btn_borrar_mascara_seleccionada",
-                    use_container_width=True,
+                    width='content',
                     disabled=n_sel == 0,
                 ):
                     # Borrar en orden inverso para no desplazar índices
@@ -1076,7 +1083,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
             # Botón para borrar todas
             with col_f:
-                if st.button("Borrar todas", type="primary", key="btn_borrar_mascaras", use_container_width=True):
+                if st.button("Borrar todas", type="primary", key="btn_borrar_mascaras", width='content'):
                     st.session_state["mascaras_generadas"] = []
                     st.session_state["mask_prompts_positivos"] = []
                     st.session_state["mask_prompts_negativos"] = []
