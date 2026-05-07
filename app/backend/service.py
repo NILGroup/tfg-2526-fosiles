@@ -115,6 +115,7 @@ class BackendServices:
         img: np.ndarray,
         positivos: List[Tuple[float, float]],
         negativos: List[Tuple[float, float]],
+        mask_input: Optional[np.ndarray] = None,
         mask_base: Optional[np.ndarray] = None,
         box: Optional[List[float]] = None,
         px_mm: Optional[float] = None,
@@ -133,11 +134,12 @@ class BackendServices:
                 best_idx = int(np.argmax(scores))
                 mask = masks_pred[best_idx]
             else:
+                mask_prompt_base = mask_input if mask_input is not None else mask_base
                 _, mask, _ = self.segmentador.segmentar_por_prompts(
                     img,
                     positivos=positivos,
                     negativos=negativos,
-                    mask_input=mask_base,
+                    mask_input=mask_prompt_base,
                     multimask_output=True,
                 )
 
@@ -153,6 +155,8 @@ class BackendServices:
             etiqueta_inferida = None
             if mask_base is not None and np.max(mask_uint8) > 0:
                 etiqueta_inferida = inferir_etiqueta_por_mascara(mask_uint8, mask_base)
+            elif mask_input is not None and np.max(mask_uint8) > 0:
+                etiqueta_inferida = inferir_etiqueta_por_mascara(mask_uint8, mask_input)
 
             res_img = overlay_mask(img, mask, alpha=0.4)
             return res_img, mask_uint8, medidas, etiqueta_inferida, None

@@ -86,6 +86,7 @@ def segmentar_con_prompts(
     prompts_positivos: List[Tuple[float, float]],
     prompts_negativos: List[Tuple[float, float]],
     mask_base_bytes: Optional[bytes] = None,
+    mask_ref_bytes: Optional[bytes] = None,
     box: Optional[List[float]] = None,
     px_mm: Optional[float] = None,
 ) -> Dict[str, Optional[object]]:
@@ -100,6 +101,8 @@ def segmentar_con_prompts(
     }
     if mask_base_bytes:
         data_payload["mascara_base"] = base64.b64encode(mask_base_bytes).decode("utf-8")
+    if mask_ref_bytes:
+        data_payload["mascara_ref"] = base64.b64encode(mask_ref_bytes).decode("utf-8")
     if box:
         data_payload["caja"] = json.dumps(box)
     if px_mm is not None:

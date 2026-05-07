@@ -145,6 +145,7 @@ def create_app() -> FastAPI:
         prompts_positivos: str = Form("[]"),
         prompts_negativos: str = Form("[]"),
         mascara_base: Optional[str] = Form(None),
+        mascara_ref: Optional[str] = Form(None),
         caja: Optional[str] = Form(None),
         px_mm: Optional[float] = Form(None),
     ):
@@ -165,6 +166,9 @@ def create_app() -> FastAPI:
             mask_base_np = None
             if mascara_base:
                 mask_base_np = decode_png_base64_mask(mascara_base)
+            mask_ref_np = None
+            if mascara_ref:
+                mask_ref_np = decode_png_base64_mask(mascara_ref)
 
             # Parsear caja opcional [x_min, y_min, x_max, y_max]
             box = None
@@ -188,6 +192,7 @@ def create_app() -> FastAPI:
                 img,
                 positivos,
                 negativos,
+                mask_input=mask_ref_np,
                 mask_base=mask_base_np,
                 box=box,
                 px_mm=px_mm,

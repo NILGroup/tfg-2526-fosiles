@@ -369,7 +369,7 @@ def _actualizar_caja_mascara(st, result: dict, ratio_escala: float) -> None:
     mascaras[mask_id]["medidas"] = None
 
 
-def _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indice=None):
+def _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indice=None, mask_ref_bytes=None):
     """
     Llama al backend para generar una máscara y la guarda en el estado.
     Si actualizar_indice no es None, actualiza la entrada existente en vez de crear una nueva.
@@ -381,6 +381,7 @@ def _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indic
         prompts_positivos=positivos,
         prompts_negativos=negativos,
         mask_base_bytes=st.session_state.get("mask_trilobite_bytes"),
+        mask_ref_bytes=mask_ref_bytes,
         box=box,
         px_mm=st.session_state.get("ratio"),
     )
@@ -436,11 +437,26 @@ def _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indic
     # Mostrar inmediatamente la máscara recién generada/actualizada.
     st.session_state["mask_selected_indices"] = [idx]
 
+def _clear_mask_prompts_state(st):
+    """Limpia los prompts del visor de la sesión."""
+    st.session_state["mask_prompts_positivos"] = []
+    st.session_state["mask_prompts_negativos"] = []
+    st.session_state["mask_box_clicks"] = []
+    st.session_state["mask_box_canvas"] = None
+    st.session_state["ultimo_click_mascara"] = None
+    st.session_state["mask_prompt_canvas_key"] = st.session_state.get("mask_prompt_canvas_key", 0) + 1
+    if "mask_widget_key" in st.session_state:
+        st.session_state["mask_widget_key"] += 1
+    else:
+        st.session_state["mask_widget_key"] = 1
+
 def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contenedor_lista_medidas, ancho_visor: int) -> None:
     """Interfaz para el modo máscara."""
 
     if "mask_table_widget_key" not in st.session_state:
         st.session_state["mask_table_widget_key"] = 0
+
+    st.session_state["_mask_needs_rerun"] = False
 
     n_mascaras = len(st.session_state.get("mascaras_generadas", []))
     selected_indices = [
@@ -451,6 +467,31 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
     # Índice único para operaciones que requieren una sola selección
     seleccion_indice = selected_indices[0] if len(selected_indices) == 1 else -1
+    n_sel = len(selected_indices)
+
+    current_refine_mode = bool(st.session_state.get("mask_refine_mode", False))
+    prev_refine_mode = st.session_state.get("_prev_mask_refine_mode")
+
+    if prev_refine_mode is None:
+        st.session_state["_prev_mask_refine_mode"] = current_refine_mode
+
+    # Auto-desactivar si n_sel != 1
+    if n_sel != 1 and current_refine_mode:
+        current_refine_mode = False
+        st.session_state["mask_refine_mode"] = False
+
+    # Detectar cambio en el estado del toggle (ya sea del usuario o automático)
+    if prev_refine_mode is not None and current_refine_mode != prev_refine_mode:
+        st.session_state["_prev_mask_refine_mode"] = current_refine_mode
+        _clear_mask_prompts_state(st)
+    elif prev_refine_mode is not None:
+        st.session_state["_prev_mask_refine_mode"] = current_refine_mode
+
+    if current_refine_mode:
+        if n_sel == 1:
+            st.session_state["mask_refine_index"] = seleccion_indice
+    else:
+        st.session_state["mask_refine_index"] = None
 
     # tipo se deriva de la pestaña activa y del sub-radio de puntos
     _tab = st.session_state.get("mask_tab_activa", "Puntos")
@@ -713,7 +754,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     else:
                         st.session_state["mask_prompts_negativos"].append(point_real)
                     st.session_state["mask_widget_key"] += 1
-                    st.rerun()
+                    st.session_state["_mask_needs_rerun"] = True
 
     # Tabla con las máscaras generadas
     with contenedor_lista_medidas:
@@ -819,18 +860,30 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     st.rerun()
 
         with tab_manual:
+            # El modo de refinado de máscara sigue el toggle; la selección se valida al ejecutar
+            refine_mode = bool(st.session_state.get("mask_refine_mode", False))
+
             if st.session_state.get("mask_tab_activa", "Puntos") == "Caja":
                 st.info("**Caja:** haz clic y arrastra sobre la región de interés. Al terminar, pulsa el botón **Generar máscara**.")
             else:
                 st.info("**Puntos:** haz clic para añadir puntos de interior (incluir) o de exterior (excluir). Al terminar, pulsa el botón **Generar máscara**.")
 
             # ── Selector de modo: Puntos | Caja ──────────────────────────────────
-            st.radio(
-                "Tipo de prompt para el siguiente clic",
-                ["Puntos", "Caja"],
-                horizontal=True,
-                key="mask_tab_activa",
-            )
+            col_sel_1, col_sel_2 = st.columns([3, 1])
+            with col_sel_1:
+                st.radio(
+                    "Tipo de prompt para el siguiente clic",
+                    ["Puntos", "Caja"],
+                    horizontal=True,
+                    key="mask_tab_activa",
+                )
+            with col_sel_2:
+                st.toggle(
+                    "Editar máscara",
+                    key="mask_refine_mode",
+                    disabled=(n_sel != 1),
+                    help="Activa para refinar una única máscara seleccionada con nuevos prompts."
+                )
 
             if st.session_state.get("mask_tab_activa", "Puntos") == "Puntos":
                 # Sub-selector Interior / Exterior
@@ -844,15 +897,37 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 col_a, col_b, col_c = st.columns(3)
 
                 with col_a:
-                    if st.button("Generar máscara", type="primary", width='stretch', key="btn_gen_puntos"):
+                    label_generar = "Refinar máscara" if refine_mode else "Generar máscara"
+                    if st.button(label_generar, type="primary", width='stretch', key="btn_gen_puntos"):
                         positivos = st.session_state.get("mask_prompts_positivos", [])
                         negativos = st.session_state.get("mask_prompts_negativos", [])
                         if not positivos and not negativos:
                             st.warning("Añade al menos un punto antes de generar.")
                         else:
-                            with st.spinner("Generando máscara..."):
-                                _generar_mascara(st, image_file, positivos, negativos, None, actualizar_indice=None)
-                            st.rerun()
+                            if refine_mode:
+                                refine_idx = st.session_state.get("mask_refine_index")
+                                entrada_ref = mascaras_generadas[refine_idx] if refine_idx is not None else None
+                                mask_ref_bytes = entrada_ref.get("mask_bytes") if entrada_ref else None
+                                if refine_idx is None:
+                                    st.warning("Selecciona una única máscara para refinar.")
+                                elif not mask_ref_bytes:
+                                    st.warning("La máscara seleccionada no está disponible para refinar.")
+                                else:
+                                    with st.spinner("Refinando máscara..."):
+                                        _generar_mascara(
+                                            st,
+                                            image_file,
+                                            positivos,
+                                            negativos,
+                                            None,
+                                            actualizar_indice=refine_idx,
+                                            mask_ref_bytes=mask_ref_bytes,
+                                        )
+                                    st.rerun()
+                            else:
+                                with st.spinner("Generando máscara..."):
+                                    _generar_mascara(st, image_file, positivos, negativos, None, actualizar_indice=None)
+                                st.rerun()
 
                 with col_b:
                     if st.button("Deshacer último punto", width='stretch', key="btn_undo_puntos"):
@@ -881,15 +956,38 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                 col_a, col_b = st.columns(2)
 
                 with col_a:
-                    if st.button("Generar máscara", type="primary", width='stretch', key="btn_gen_caja"):
+                    label_generar = "Refinar máscara" if refine_mode else "Generar máscara"
+                    if st.button(label_generar, type="primary", width='stretch', key="btn_gen_caja"):
                         box = st.session_state.get("mask_box_canvas")
                         if box is None:
                             st.warning("Dibuja una caja sobre la imagen antes de generar.")
                         else:
-                            with st.spinner("Generando máscara..."):
-                                _generar_mascara(st, image_file, [], [], box, actualizar_indice=None)
-                            st.session_state["mask_box_canvas"] = None
-                            st.rerun()
+                            if refine_mode:
+                                refine_idx = st.session_state.get("mask_refine_index")
+                                entrada_ref = mascaras_generadas[refine_idx] if refine_idx is not None else None
+                                mask_ref_bytes = entrada_ref.get("mask_bytes") if entrada_ref else None
+                                if refine_idx is None:
+                                    st.warning("Selecciona una única máscara para refinar.")
+                                elif not mask_ref_bytes:
+                                    st.warning("La máscara seleccionada no está disponible para refinar.")
+                                else:
+                                    with st.spinner("Refinando máscara..."):
+                                        _generar_mascara(
+                                            st,
+                                            image_file,
+                                            [],
+                                            [],
+                                            box,
+                                            actualizar_indice=refine_idx,
+                                            mask_ref_bytes=mask_ref_bytes,
+                                        )
+                                    st.session_state["mask_box_canvas"] = None
+                                    st.rerun()
+                            else:
+                                with st.spinner("Generando máscara..."):
+                                    _generar_mascara(st, image_file, [], [], box, actualizar_indice=None)
+                                st.session_state["mask_box_canvas"] = None
+                                st.rerun()
 
                 with col_b:
                     if st.button("Limpiar caja", width='stretch', key="btn_clear_caja"):
@@ -1096,3 +1194,8 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     st.session_state["mask_selected_indices"] = []
                     st.session_state["mask_table_widget_key"] += 1
                     st.rerun()
+
+    # Rerun at the end of the script if requested, so that widgets are fully processed
+    if st.session_state.get("_mask_needs_rerun"):
+        st.session_state["_mask_needs_rerun"] = False
+        st.rerun()
