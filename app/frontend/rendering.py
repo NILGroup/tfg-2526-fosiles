@@ -253,10 +253,10 @@ def _draw_scalebar(
     w, h = img.size
     px_per_mm = ratio_px_mm * ratio_escala
 
-    # Mayor valor "bonito" cuya barra quepa en el 60% del ancho del visor
-    max_bar_px = int(w * 0.60)
+    # Mayor valor "bonito" cuya barra quepa en el 40% del ancho del visor
+    max_bar_px = int(w * 0.40)
     scale_mm = 0.5
-    for nice in [200, 100, 50, 20, 10, 5, 2, 1, 0.5]:
+    for nice in [5, 2, 1, 0.5]:
         if int(round(nice * px_per_mm)) <= max_bar_px:
             scale_mm = nice
             break
@@ -273,19 +273,22 @@ def _draw_scalebar(
     # Anclar etiqueta total al borde derecho
     total_label = f"{int(scale_mm)} mm"
     label_w = int(draw.textlength(total_label, font=font))
-    x1 = w - label_w - 6       # borde derecho: etiqueta pegada al margen derecho
+    x1 = w - margin - label_w - 4       # Borde derecho separándose con el margen
     x0 = x1 - bar_px
 
     # Anclar barra al borde inferior
-    ty = h - 2                  # base del texto
+    ty = h - margin - 4                  # Base del texto separándose con el margen
     y1 = ty - font_h - tick_h - 2
     y0 = y1 - bar_height
 
-    # Fondo negro desde la barra hasta el borde inferior/derecho
-    draw.rectangle([max(0, x0 - 4), max(0, y0 - tick_h - 2), w, h], fill="black")
+    # Fondo oscuro en forma de caja, con padding y separado de los bordes
+    padx = 10
+    pady = 10
+    box_fondo = [x0 - padx, y0 - tick_h - pady, x1 + label_w + padx, ty + pady]
+    draw.rectangle(box_fondo, fill=(30, 30, 30))
 
-    # 4 segmentos alternos negro/blanco
-    n_segs = 4
+    # Hacer que cada segmento mida 1 mm (o 2 si la escala es submilimétrica)
+    n_segs = int(scale_mm) if scale_mm >= 1 else 2
     for i in range(n_segs):
         sx0 = int(round(x0 + i * bar_px / n_segs))
         sx1 = int(round(x0 + (i + 1) * bar_px / n_segs))

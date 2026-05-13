@@ -13,6 +13,10 @@ def config_page(st):
     st.markdown(
         """
         <style>
+        /* Evitar saltos de anchos provocados por el scrollbar */
+        .stApp {
+            overflow-y: scroll; 
+        }
         /* Reducir el padding al mínimo sin ocultar contenido */
         .block-container {
             padding-top: 3rem;
