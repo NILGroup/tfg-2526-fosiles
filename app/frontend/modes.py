@@ -575,7 +575,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                         e["contorno"] = []
                         contorno = None
                 if contorno and len(contorno) > 1:
-                    draw_overlay.line(contorno + [contorno[0]], fill=(r, g, b, 255), width=5)
+                    draw_overlay.line(contorno + [contorno[0]], fill=(r, g, b, 255), width=10)
             # Si no es solo contorno, superponer la máscara con transparencia
             else:
                 overlay = Image.new("RGBA", base_img.size, (r, g, b, 0))
