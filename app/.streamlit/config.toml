@@ -21,3 +21,13 @@ textColor = "#262730"
 # `blueBackgroundColor` will be derived from `blueColor` using 10%
 # opacity for the light theme and 20% opacity for the dark theme.
 blueColor = "#b729c4"
+
+# Yellow color used in the basic color palette.
+#
+# By default, this is #faca2b for the light theme and #ffe312 for the
+# dark theme.
+#
+# If `yellowColor` is provided, and `yellowBackgroundColor` isn't, then
+# `yellowBackgroundColor` will be derived from `yellowColor` using 10%
+# opacity for the light theme and 20% opacity for the dark theme.
+yellowColor = "#d64841"

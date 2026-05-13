@@ -83,6 +83,8 @@ class BackendServices:
             "alto_px": float(h),
             "ancho_mm": float(medidas_reales["ancho_mm"]),
             "alto_mm": float(medidas_reales["alto_mm"]),
+            "area_mm2": medidas_reales.get("area_mm2"),
+            "perimetro_mm": medidas_reales.get("perimetro_mm"),
             "x_min": float(x),
             "y_min": float(y),
             "x_max": float(x + w),

@@ -54,6 +54,192 @@ _edit_canvas_component = _components.declare_component(
     path=_EDIT_CANVAS_DIR,
 )
 
+
+# --------------------------------------------------
+# -------------- FUNCIONES PRIVADAS ----------------
+# --------------------------------------------------
+def _render_bbox_canvas(st, img_pil: Image.Image, w: int, h: int, canvas_key: str,
+                        current_box: list = None):
+    """
+    Canvas interactivo para dibujar o editar una caja arrastrando el ratón.
+    current_box: [x1, y1, x2, y2] en coordenadas del visor (para mostrar handles editables).
+    Devuelve [x1, y1, x2, y2] en coordenadas del visor, o None si no hay cambio.
+    """
+    buf = BytesIO()
+    img_pil.save(buf, format="PNG")
+    b64 = base64.b64encode(buf.getvalue()).decode()
+
+    result = _bbox_canvas_component(
+        img_b64=b64,
+        width=w,
+        height=h,
+        current_box=current_box,
+        key=f"bbox_canvas_{canvas_key}_{_CANVAS_BUILD}",
+        default=None,
+    )
+
+    if result and len(result) == 4:
+        return [float(v) for v in result]
+    return None
+
+
+def _render_edit_canvas(
+    img_pil: Image.Image,
+    w: int,
+    h: int,
+    canvas_key: str,
+    measurements: list = None,
+    mask_lines: list = None,
+    boxes: list = None,
+    ratio_escala: float = 1.0,
+    px_mm: float = 1.0,
+):
+    """
+    Canvas interactivo para editar extremos de líneas de medición y cajas.
+    Devuelve un dict con el cambio realizado, o None si no hubo interacción.
+    """
+    buf = BytesIO()
+    img_pil.save(buf, format="PNG")
+    b64 = base64.b64encode(buf.getvalue()).decode()
+    return _edit_canvas_component(
+        img_b64=b64,
+        width=w,
+        height=h,
+        measurements=measurements or [],
+        mask_lines=mask_lines or [],
+        boxes=boxes or [],
+        ratio_escala=ratio_escala,
+        px_mm=px_mm,
+        key=f"edit_canvas_{canvas_key}_{_CANVAS_BUILD}",
+        default=None,
+    )
+
+
+def _actualizar_medicion(st, result: dict, ratio_escala: float) -> None:
+    """Recalcula posición y distancia de una medición manual tras arrastrar un extremo."""
+    idx = result["id"]
+    mediciones = st.session_state["mediciones"]
+    if idx >= len(mediciones):
+        return
+    p1_v = result["p1"]
+    p2_v = result["p2"]
+    p1_real = (p1_v[0] / ratio_escala, p1_v[1] / ratio_escala)
+    p2_real = (p2_v[0] / ratio_escala, p2_v[1] / ratio_escala)
+    dist_px_real = math.dist(p1_real, p2_real)
+    dist_mm = dist_px_real / st.session_state["ratio"]
+    mediciones[idx]["p1"] = p1_real
+    mediciones[idx]["p2"] = p2_real
+    mediciones[idx]["dist_mm"] = dist_mm
+
+
+def _actualizar_linea_mascara(st, result: dict, ratio_escala: float) -> None:
+    """Recalcula ancho o alto de una máscara tras arrastrar un extremo de su línea."""
+    mask_id   = result["mask_id"]
+    line_type = result["line_type"]
+    mascaras  = st.session_state["mascaras_generadas"]
+    if mask_id >= len(mascaras):
+        return
+    medidas = mascaras[mask_id].get("medidas")
+    if medidas is None:
+        return
+    p1_v = result["p1"]
+    p2_v = result["p2"]
+    p1_real = (p1_v[0] / ratio_escala, p1_v[1] / ratio_escala)
+    p2_real = (p2_v[0] / ratio_escala, p2_v[1] / ratio_escala)
+    px_mm = st.session_state.get("ratio") or 1.0
+    dist_mm = math.dist(p1_real, p2_real) / px_mm
+    key_linea = "linea_ancho" if line_type == "ancho" else "linea_alto"
+    key_valor = "ancho_mm"    if line_type == "ancho" else "alto_mm"
+    medidas[key_linea] = {"p1": p1_real, "p2": p2_real}
+    medidas[key_valor] = round(dist_mm, 4)
+
+
+def _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indice=None, mask_ref_bytes=None):
+    """
+    Llama al backend para generar una máscara y la guarda en el estado.
+    Si actualizar_indice no es None, actualiza la entrada existente en vez de crear una nueva.
+    """
+    # Llamada a la API para segmentar con los prompts dados (puntos positivos, negativos y/o caja)
+    result = segmentar_con_prompts(
+        image_file=image_file,
+        img_bytes=st.session_state["img_orig_bytes"],
+        prompts_positivos=positivos,
+        prompts_negativos=negativos,
+        mask_base_bytes=st.session_state.get("mask_trilobite_bytes"),
+        mask_ref_bytes=mask_ref_bytes,
+        box=box,
+        px_mm=st.session_state.get("ratio"),
+    )
+    if result.get("error"):
+        st.error(result["error"])
+        return
+
+    if actualizar_indice is not None:
+        # Actualizar entrada existente (caja sin máscara) con los resultados de SAM
+        entrada = st.session_state["mascaras_generadas"][actualizar_indice]
+        entrada["img"] = result["img"]
+        entrada["img_bytes"] = result["img_bytes"]
+        entrada["n_pos"] = len(positivos)
+        entrada["n_neg"] = len(negativos)
+        if result.get("mask_bytes"):
+            entrada["mask_bytes"] = result["mask_bytes"]
+        if result.get("medidas"):
+            entrada["medidas"] = result["medidas"]
+        idx = actualizar_indice
+    # Si no hay índice para actualizar, creamos una nueva entrada en la lista de máscaras generadas
+    else:
+        # Crear nueva entrada para la máscara generada
+        num_medida = len(st.session_state["mascaras_generadas"]) + 1
+        etiqueta_inferida = result.get("etiqueta_inferida")
+        etiqueta = etiqueta_inferida or f"Máscara {num_medida}"
+
+        entrada = {
+            "id": num_medida,
+            "label": etiqueta,
+            "n_pos": len(positivos),
+            "n_neg": len(negativos),
+            "img": result["img"],
+            "img_bytes": result["img_bytes"],
+        }
+        if result.get("mask_bytes"):
+            entrada["mask_bytes"] = result["mask_bytes"]
+        if result.get("medidas"):
+            entrada["medidas"] = result["medidas"]
+        if box:
+            entrada["box"] = box
+
+        # Guardar la nueva máscara generada en el estado
+        st.session_state["mascaras_generadas"].append(entrada)
+        idx = len(st.session_state["mascaras_generadas"]) - 1
+
+    # Limpiar prompts
+    st.session_state["mask_prompts_positivos"] = []
+    st.session_state["mask_prompts_negativos"] = []
+    st.session_state["mask_box_clicks"] = []
+    st.session_state["ultimo_click_mascara"] = None
+    st.session_state["mask_prompt_canvas_key"] = st.session_state.get("mask_prompt_canvas_key", 0) + 1
+    st.session_state["mask_widget_key"] += 1
+    # Mostrar inmediatamente la máscara recién generada/actualizada.
+    st.session_state["mask_selected_indices"] = [idx]
+
+
+def _clear_mask_prompts_state(st):
+    """Limpia los prompts del visor de la sesión."""
+    st.session_state["mask_prompts_positivos"] = []
+    st.session_state["mask_prompts_negativos"] = []
+    st.session_state["mask_box_clicks"] = []
+    st.session_state["mask_box_canvas"] = None
+    st.session_state["ultimo_click_mascara"] = None
+    st.session_state["mask_prompt_canvas_key"] = st.session_state.get("mask_prompt_canvas_key", 0) + 1
+    if "mask_widget_key" in st.session_state:
+        st.session_state["mask_widget_key"] += 1
+    else:
+        st.session_state["mask_widget_key"] = 1
+
+
+# ---------------------------------------------
+# -------------- MODO MEDICIÓN ----------------
+# ---------------------------------------------
 def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_lista_medidas, ancho_visor: int) -> None:
     """Interfaz para el modo de medición."""
 
@@ -84,7 +270,7 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
             st.info(
                 """
                 Selecciona **dos puntos** sobre la imagen para registrar una distancia real en milímetros.
-                Cada medida queda guardada en la tabla con una etiqueta editable.
+                Cada medida queda registrada en la tabla con una etiqueta editable.
                 """
             )
         with st.expander("Ver guía detallada", expanded=False):
@@ -94,8 +280,8 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
                 2. Haz clic en el **segundo punto anatómico** para completar la medida.
                 3. La distancia se calcula automáticamente en **milímetros (mm)** usando la escala calibrada.
                 4. En la tabla puedes **renombrar** cada medida para dejar trazabilidad (ej.: ancho glabela, largo tórax).
-                5. Activa **Editar medidas** para modificar las medidas arrastrando sus extremos.
-                6. Usa el botón **Borrar todas** para eliminar todas las mediciones del ejemplar actual.
+                5. Activa el botón **Editar medidas** para modificar las medidas arrastrando sus extremos.
+                6. Usa el botón **Borrar seleccionadas/todas** para eliminar mediciones del ejemplar actual.
                 """
             )
 
@@ -195,11 +381,22 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
         # Lista de mediciones guardadas
         if st.session_state["mediciones"]:
 
-            # Lista de deccionarios
+            if "med_selected_indices" not in st.session_state:
+                st.session_state["med_selected_indices"] = []
+            
+            selected_indices = [
+                i for i in st.session_state["med_selected_indices"]
+                if 0 <= i < len(st.session_state["mediciones"])
+            ]
+            st.session_state["med_selected_indices"] = selected_indices
+            sel_set = set(selected_indices)
+
+            # Lista de diccionarios
             data_for_table = []
             for i, medida in enumerate(st.session_state["mediciones"]):
                 data_for_table.append(
                     {
+                        "Selección": i in sel_set,
                         "Etiqueta": medida["label"],
                         "Valor (mm)": round(medida["dist_mm"], 2),
                         "ID": i, # Guardar índice para saber cuál borrar/editar
@@ -210,6 +407,7 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
             edited_df = st.data_editor(
                 data_for_table,
                 column_config={
+                    "Selección": st.column_config.CheckboxColumn("Selección", default=False, width="small"),
                     "ID": None, # Ocultar la columna ID
                     "Etiqueta": st.column_config.TextColumn(
                         "Etiqueta",
@@ -224,232 +422,52 @@ def render_medicion_mode(st, contenedor_imagen, contenedor_info, contenedor_list
                 },
                 disabled=["Valor (mm)"], # Asegurar que solo la etiqueta es editable
                 hide_index=True,
-                num_rows="dynamic",
-                key="editor_medidas", # Permite borrar filas seleccionándolas y pulsando supr
+                num_rows="fixed",
+                key="editor_medidas", 
             )
 
-            # SINCRONIZAR CAMBIOS (Detectar ediciones o borrados en la tabla)
-
-            # Detectar filas borradas
-            if len(edited_df) < len(st.session_state["mediciones"]):
-                # Reconstruimos la lista de mediciones basándonos en los IDs que quedan en la tabla
-                ids_restantes = [row["ID"] for row in edited_df]
-                st.session_state["mediciones"] = [st.session_state["mediciones"][i] for i in ids_restantes]
+            # SINCRONIZAR CAMBIOS (Detectar selección y ediciones en la tabla)
+            new_selected = [row["ID"] for row in edited_df if row.get("Selección")]
+            if sorted(new_selected) != sorted(selected_indices):
+                st.session_state["med_selected_indices"] = new_selected
                 st.rerun()
 
             # Detectar cambios de nombre (Etiqueta)
-            elif len(edited_df) == len(st.session_state["mediciones"]):
-                cambios = False
-                for row in edited_df:
-                    original_idx = row["ID"]
-                    # Si el orden ha cambiado o el texto ha cambiado
-                    if st.session_state["mediciones"][original_idx]["label"] != row["Etiqueta"]:
-                        st.session_state["mediciones"][original_idx]["label"] = row["Etiqueta"]
-                        cambios = True
-                if cambios:
+            cambios = False
+            for row in edited_df:
+                original_idx = row["ID"]
+                if st.session_state["mediciones"][original_idx]["label"] != row["Etiqueta"]:
+                    st.session_state["mediciones"][original_idx]["label"] = row["Etiqueta"]
+                    cambios = True
+            if cambios:
+                st.rerun()
+
+            # Botones para borrar
+            col_a, col_b, col_c = st.columns([2, 1, 1])
+            n_sel = len(selected_indices)
+            
+            with col_b:
+                label_borrar = f"Borrar seleccionadas ({n_sel})" if n_sel > 1 else "Borrar seleccionada"
+                if st.button(label_borrar, key="btn_borrar_med_seleccionadas", width='stretch', disabled=(n_sel == 0)):
+                    for idx in sorted(selected_indices, reverse=True):
+                        st.session_state["mediciones"].pop(idx)
+                    st.session_state["med_selected_indices"] = []
+                    st.session_state["widget_key"] += 1
                     st.rerun()
 
-            # Botón para borrar todo
-            col_a, col_b, col_c, col_d = st.columns(4)
-            with col_d:
+            with col_c:
                 if st.button("Borrar todas", type="primary", width='stretch'):
                     st.session_state["mediciones"] = []
                     st.session_state["clicks_temp"] = []
                     st.session_state["ultimo_click_medicion"] = None
+                    st.session_state["med_selected_indices"] = []
                     st.session_state["widget_key"] += 1
                     st.rerun()
 
-def _render_bbox_canvas(st, img_pil: Image.Image, w: int, h: int, canvas_key: str,
-                        current_box: list = None):
-    """
-    Canvas interactivo para dibujar o editar una caja arrastrando el ratón.
-    current_box: [x1, y1, x2, y2] en coordenadas del visor (para mostrar handles editables).
-    Devuelve [x1, y1, x2, y2] en coordenadas del visor, o None si no hay cambio.
-    """
-    buf = BytesIO()
-    img_pil.save(buf, format="PNG")
-    b64 = base64.b64encode(buf.getvalue()).decode()
 
-    result = _bbox_canvas_component(
-        img_b64=b64,
-        width=w,
-        height=h,
-        current_box=current_box,
-        key=f"bbox_canvas_{canvas_key}_{_CANVAS_BUILD}",
-        default=None,
-    )
-
-    if result and len(result) == 4:
-        return [float(v) for v in result]
-    return None
-
-def _render_edit_canvas(
-    img_pil: Image.Image,
-    w: int,
-    h: int,
-    canvas_key: str,
-    measurements: list = None,
-    mask_lines: list = None,
-    boxes: list = None,
-    ratio_escala: float = 1.0,
-    px_mm: float = 1.0,
-):
-    """
-    Canvas interactivo para editar extremos de líneas de medición y cajas.
-    Devuelve un dict con el cambio realizado, o None si no hubo interacción.
-    """
-    buf = BytesIO()
-    img_pil.save(buf, format="PNG")
-    b64 = base64.b64encode(buf.getvalue()).decode()
-    return _edit_canvas_component(
-        img_b64=b64,
-        width=w,
-        height=h,
-        measurements=measurements or [],
-        mask_lines=mask_lines or [],
-        boxes=boxes or [],
-        ratio_escala=ratio_escala,
-        px_mm=px_mm,
-        key=f"edit_canvas_{canvas_key}_{_CANVAS_BUILD}",
-        default=None,
-    )
-
-
-def _actualizar_medicion(st, result: dict, ratio_escala: float) -> None:
-    """Recalcula posición y distancia de una medición manual tras arrastrar un extremo."""
-    idx = result["id"]
-    mediciones = st.session_state["mediciones"]
-    if idx >= len(mediciones):
-        return
-    p1_v = result["p1"]
-    p2_v = result["p2"]
-    p1_real = (p1_v[0] / ratio_escala, p1_v[1] / ratio_escala)
-    p2_real = (p2_v[0] / ratio_escala, p2_v[1] / ratio_escala)
-    dist_px_real = math.dist(p1_real, p2_real)
-    dist_mm = dist_px_real / st.session_state["ratio"]
-    mediciones[idx]["p1"] = p1_real
-    mediciones[idx]["p2"] = p2_real
-    mediciones[idx]["dist_mm"] = dist_mm
-
-
-def _actualizar_linea_mascara(st, result: dict, ratio_escala: float) -> None:
-    """Recalcula ancho o alto de una máscara tras arrastrar un extremo de su línea."""
-    mask_id   = result["mask_id"]
-    line_type = result["line_type"]
-    mascaras  = st.session_state["mascaras_generadas"]
-    if mask_id >= len(mascaras):
-        return
-    medidas = mascaras[mask_id].get("medidas")
-    if medidas is None:
-        return
-    p1_v = result["p1"]
-    p2_v = result["p2"]
-    p1_real = (p1_v[0] / ratio_escala, p1_v[1] / ratio_escala)
-    p2_real = (p2_v[0] / ratio_escala, p2_v[1] / ratio_escala)
-    px_mm = st.session_state.get("ratio") or 1.0
-    dist_mm = math.dist(p1_real, p2_real) / px_mm
-    key_linea = "linea_ancho" if line_type == "ancho" else "linea_alto"
-    key_valor = "ancho_mm"    if line_type == "ancho" else "alto_mm"
-    medidas[key_linea] = {"p1": p1_real, "p2": p2_real}
-    medidas[key_valor] = round(dist_mm, 4)
-
-
-def _actualizar_caja_mascara(st, result: dict, ratio_escala: float) -> None:
-    """Actualiza la caja de una máscara tras arrastrarla o redimensionarla."""
-    mask_id  = result["id"]
-    mascaras = st.session_state["mascaras_generadas"]
-    if mask_id >= len(mascaras):
-        return
-    mascaras[mask_id]["box"] = [
-        result["x1"] / ratio_escala,
-        result["y1"] / ratio_escala,
-        result["x2"] / ratio_escala,
-        result["y2"] / ratio_escala,
-    ]
-    mascaras[mask_id]["medidas"] = None
-
-
-def _generar_mascara(st, image_file, positivos, negativos, box, actualizar_indice=None, mask_ref_bytes=None):
-    """
-    Llama al backend para generar una máscara y la guarda en el estado.
-    Si actualizar_indice no es None, actualiza la entrada existente en vez de crear una nueva.
-    """
-    # Llamada a la API para segmentar con los prompts dados (puntos positivos, negativos y/o caja)
-    result = segmentar_con_prompts(
-        image_file=image_file,
-        img_bytes=st.session_state["img_orig_bytes"],
-        prompts_positivos=positivos,
-        prompts_negativos=negativos,
-        mask_base_bytes=st.session_state.get("mask_trilobite_bytes"),
-        mask_ref_bytes=mask_ref_bytes,
-        box=box,
-        px_mm=st.session_state.get("ratio"),
-    )
-    if result.get("error"):
-        st.error(result["error"])
-        return
-
-    if actualizar_indice is not None:
-        # Actualizar entrada existente (caja sin máscara) con los resultados de SAM
-        entrada = st.session_state["mascaras_generadas"][actualizar_indice]
-        entrada["img"] = result["img"]
-        entrada["img_bytes"] = result["img_bytes"]
-        entrada["n_pos"] = len(positivos)
-        entrada["n_neg"] = len(negativos)
-        if result.get("mask_bytes"):
-            entrada["mask_bytes"] = result["mask_bytes"]
-        if result.get("medidas"):
-            entrada["medidas"] = result["medidas"]
-        idx = actualizar_indice
-    # Si no hay índice para actualizar, creamos una nueva entrada en la lista de máscaras generadas
-    else:
-        # Crear nueva entrada para la máscara generada
-        num_medida = len(st.session_state["mascaras_generadas"]) + 1
-        etiqueta_inferida = result.get("etiqueta_inferida")
-        etiqueta = etiqueta_inferida or f"Máscara {num_medida}"
-
-        entrada = {
-            "id": num_medida,
-            "label": etiqueta,
-            "n_pos": len(positivos),
-            "n_neg": len(negativos),
-            "img": result["img"],
-            "img_bytes": result["img_bytes"],
-        }
-        if result.get("mask_bytes"):
-            entrada["mask_bytes"] = result["mask_bytes"]
-        if result.get("medidas"):
-            entrada["medidas"] = result["medidas"]
-        if box:
-            entrada["box"] = box
-
-        # Guardar la nueva máscara generada en el estado
-        st.session_state["mascaras_generadas"].append(entrada)
-        idx = len(st.session_state["mascaras_generadas"]) - 1
-
-    # Limpiar prompts
-    st.session_state["mask_prompts_positivos"] = []
-    st.session_state["mask_prompts_negativos"] = []
-    st.session_state["mask_box_clicks"] = []
-    st.session_state["ultimo_click_mascara"] = None
-    st.session_state["mask_prompt_canvas_key"] = st.session_state.get("mask_prompt_canvas_key", 0) + 1
-    st.session_state["mask_widget_key"] += 1
-    # Mostrar inmediatamente la máscara recién generada/actualizada.
-    st.session_state["mask_selected_indices"] = [idx]
-
-def _clear_mask_prompts_state(st):
-    """Limpia los prompts del visor de la sesión."""
-    st.session_state["mask_prompts_positivos"] = []
-    st.session_state["mask_prompts_negativos"] = []
-    st.session_state["mask_box_clicks"] = []
-    st.session_state["mask_box_canvas"] = None
-    st.session_state["ultimo_click_mascara"] = None
-    st.session_state["mask_prompt_canvas_key"] = st.session_state.get("mask_prompt_canvas_key", 0) + 1
-    if "mask_widget_key" in st.session_state:
-        st.session_state["mask_widget_key"] += 1
-    else:
-        st.session_state["mask_widget_key"] = 1
-
+# ---------------------------------------------
+# -------------- MODO MÁSCARAS ----------------
+# ---------------------------------------------
 def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contenedor_lista_medidas, ancho_visor: int) -> None:
     """Interfaz para el modo máscara."""
 
@@ -494,7 +512,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
         st.session_state["mask_refine_index"] = None
 
     # tipo se deriva de la pestaña activa y del sub-radio de puntos
-    _tab = st.session_state.get("mask_tab_activa", "Puntos")
+    _tab = st.session_state.get("mask_tab_activa", "Caja")
     tipo = "Caja" if _tab == "Caja" else st.session_state.get("mask_prompt_subtipo", "Interior")
 
     # En modo máscaras priorizamos flujo rápido de prompts/cajas:
@@ -615,55 +633,36 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
 
     # Instrucciones para el usuario
     with contenedor_info.container():
-        if edit_mode_mask:
-            partes = []
-            if entrada_sel:
-                medidas = entrada_sel.get("medidas") or {}
-                if medidas.get("linea_ancho") or medidas.get("linea_alto"):
-                    partes.append("líneas de medición")
-                if entrada_sel.get("box"):
-                    partes.append("caja de segmentación")
-            if partes:
-                st.info(
-                    f"**Editar medidas:** arrastra los extremos de las "
-                    f"líneas de medición para ajustar su posición. "
-                    "Los valores se recalculan automáticamente."
-                )
-            else:
-                st.info(
-                    "**Máscara seleccionada.** Genera más prompts o pulsa **Generar máscara** "
-                    "para refinar esta entrada."
-                )
-        else:
-            st.info(
-                "**Modo Máscaras:** extrae las partes del trilobites y calcula sus medidas de forma automática o manual."
-            )
 
         with st.expander("Ver guía detallada", expanded=False):
             st.markdown(
                 """
+                Identifica las partes del trilobites y calcula sus medidas de forma automática o manual.
+
                 **Segmentación automática:**
-                - Calcula automáticamente las partes anatómicas del trilobites a partir de su silueta.
-                - Alterna entre dos visualizaciones rápidas con los selectores que aparecen tras el cálculo:
+                - Calcula automáticamente las partes anatómicas pulsando el botón
+                    **Generar máscaras automáticas**.
+                - Alterna entre dos visualizaciones rápidas con los botones selectores:
                     - **Cefalón / tórax / pigidio**: división longitudinal (cabeza → cola).
                     - **Lóbulo axial / pleurales**: división transversal (izquierda → derecha).
+                
+                **Segmentación manual - Caja:**
+                1. Haz clic y arrastra sobre la región de interés para definir la caja.
+                3. Puedes modificarla o pulsar **Limpiar caja** para empezar de nuevo.
+                2. Pulsa **Generar máscara** para obtener la segmentación y medidas.
 
                 **Segmentación manual - Puntos:**
                 1. Selecciona **Interior** para marcar zonas a incluir o **Exterior** para excluir.
-                2. Haz clic sobre la imagen para añadir puntos.
-                3. Pulsa **Generar máscara** para obtener la segmentación y medidas.
-                4. Usa **Deshacer último punto** o **Eliminar todos** para corregir los puntos.
-
-                **Segmentación manual - Caja:**
-                1. Cambia al tipo de prompt **Caja** con el selector.
-                2. Haz clic y arrastra sobre la región de interés para definir la caja.
-                3. Pulsa **Generar máscara**.
-                4. Usa **Limpiar caja** para empezar de nuevo.
+                2. Haz clic sobre la imagen para añadir puntos interiores/exteriores.
+                3. Usa **Deshacer último punto** o **Eliminar todos** para corregir los puntos.
+                4. Pulsa **Generar máscara** para obtener la segmentación y medidas.
 
                 **Revisión de resultados:**
                 - Revisa en la tabla cada resultado con sus métricas principales.
-                - Puedes seleccionar máscaras en la tabla para visualizarlas.
-                - Con una sola máscara seleccionada, activa **Editar medidas** para ajustar sus líneas de medición.
+                - Puedes seleccionar máscaras en la tabla para visualizarlas conjuntamente.
+                - Selecciona una sola máscara para visualizar sus medidas principales.
+                - Con una sola máscara seleccionada, activa **Editar medidas** para ajustar sus líneas de medición o 
+                    **Editar máscara** para refinarla añadiendo nuevos prompts.
                 """
             )
 
@@ -766,7 +765,8 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             st.info("Calcula automáticamente las partes anatómicas del trilobite a partir de su silueta completa.")
             col_auto_a = st.container()
             with col_auto_a:
-                _ya_generadas = st.session_state.get("auto_partes_resultado") is not None
+                _auto_labels = {"Cefalón", "Tórax", "Pigidio", "Lóbulo pleural derecho", "Lóbulo axial", "Lóbulo pleural izquierdo"}
+                _ya_generadas = any(m.get("label") in _auto_labels for m in st.session_state.get("mascaras_generadas", []))
                 _confirmar = st.session_state.get("_confirmar_regen_auto", False)
 
                 if _ya_generadas and _confirmar:
@@ -863,7 +863,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             # El modo de refinado de máscara sigue el toggle; la selección se valida al ejecutar
             refine_mode = bool(st.session_state.get("mask_refine_mode", False))
 
-            if st.session_state.get("mask_tab_activa", "Puntos") == "Caja":
+            if st.session_state.get("mask_tab_activa", "Caja") == "Caja":
                 st.info("**Caja:** haz clic y arrastra sobre la región de interés. Al terminar, pulsa el botón **Generar máscara**.")
             else:
                 st.info("**Puntos:** haz clic para añadir puntos de interior (incluir) o de exterior (excluir). Al terminar, pulsa el botón **Generar máscara**.")
@@ -873,7 +873,7 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
             with col_sel_1:
                 st.radio(
                     "Tipo de prompt para el siguiente clic",
-                    ["Puntos", "Caja"],
+                    ["Caja", "Puntos"],
                     horizontal=True,
                     key="mask_tab_activa",
                 )
@@ -882,10 +882,10 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     "Editar máscara",
                     key="mask_refine_mode",
                     disabled=(n_sel != 1),
-                    help="Activa para refinar una única máscara seleccionada con nuevos prompts."
+                    help="Activar para refinar una única máscara seleccionada con nuevos prompts. Desactiva para seguir añadiendo cajas/prompts."
                 )
 
-            if st.session_state.get("mask_tab_activa", "Puntos") == "Puntos":
+            if st.session_state.get("mask_tab_activa", "Caja") == "Puntos":
                 # Sub-selector Interior / Exterior
                 st.radio(
                     "Tipo de punto",
@@ -1017,19 +1017,19 @@ def render_mask_mode(st, image_file, contenedor_imagen, contenedor_info, contene
                     key="mask_edit_mode_manual",
                     disabled=(seleccion_indice < 0),
                     help=(
-                        "Activar para modificar líneas de medición de una única máscara seleccionada. Desactiva para seguir añadiendo cajas/prompts."
+                        "Activar para modificar líneas de medición de una única máscara seleccionada. Los valores se recalculan automáticamente. Desactiva para seguir añadiendo cajas/prompts."
                     ),
                 )
 
             with col_sel_all:
-                if st.button("☑ Seleccionar todas las filas", width='stretch'):
+                if st.button("☑ Seleccionar todas", width='stretch'):
                     n = len(st.session_state["mascaras_generadas"])
                     selected_indices = list(range(n))
                     st.session_state["mask_selected_indices"] = selected_indices
                     st.rerun()
 
             with col_desel_all:
-                if st.button("☐ Deseleccionar todas las filas", width='stretch', disabled=len(selected_indices) == 0):
+                if st.button("☐ Deseleccionar todas", width='stretch', disabled=len(selected_indices) == 0):
                     selected_indices = []
                     st.session_state["mask_selected_indices"] = selected_indices
                     st.rerun()

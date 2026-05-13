@@ -33,6 +33,14 @@ col_izq, col_der = st.columns([1, 1])
 
 # --- Columna izquierda ---
 with col_izq:
+    # Sección para subir la imagen
+    image_file = st.file_uploader("Sube una imagen", label_visibility="collapsed", type=["jpg", "png"])
+
+    # Lógica para resetear la aplicación si el usuario borra la imagen
+    if image_file is None and st.session_state["step"] > 0:
+        reset_state()
+        st.rerun()
+
     # Contenedor para mostrar la imagen
     contenedor_imagen = st.container()
     # Contenedor para mostrar metadatos decodificados del nombre de archivo
@@ -40,8 +48,6 @@ with col_izq:
 
 # --- Columna derecha: panel lateral ---
 with col_der:
-    # Título del panel lateral
-    #st.subheader("Controles")
 
     # Contenedor para mensaje de bienvenida
     contenedor_inicial = st.container()
@@ -67,14 +73,6 @@ with col_der:
                         - **Modo Máscaras**: segmentar regiones anatómicas y obtener ancho/alto automáticos.
                     """
                 )
-
-    # Sección para subir la imagen
-    image_file = st.file_uploader("Sube una foto", type=["jpg", "png"])
-
-    # Lógica para resetear la aplicación si el usuario borra la imagen
-    if image_file is None and st.session_state["step"] > 0:
-        reset_state()
-        st.rerun()
 
     # Sección para el modo interactivo (medición o máscaras)
     contenedor_controles_modo = st.container()
@@ -229,6 +227,8 @@ if image_file:
                         medidas_trilo = {
                             "ancho_mm": bbox["ancho_mm"],
                             "alto_mm": bbox["alto_mm"],
+                            "area_mm2": bbox.get("area_mm2"),
+                            "perimetro_mm": bbox.get("perimetro_mm"),
                             "linea_ancho": linea_ancho,
                             "linea_alto": linea_alto,
                         }
