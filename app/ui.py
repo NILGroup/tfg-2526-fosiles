@@ -36,8 +36,57 @@ with col_izq:
     # Sección para subir la imagen
     image_file = st.file_uploader("Sube una imagen", label_visibility="collapsed", type=["jpg", "png"])
 
+    # --- Sección de imágenes de prueba sugeridas ---
+    class ArchivoSubidoSimulado(BytesIO):
+        """Simula el comportamiento del objeto devuelto por st.file_uploader"""
+        def __init__(self, ruta_archivo, nombre):
+            with open(ruta_archivo, "rb") as f:
+                self._bytes = f.read()
+            super().__init__(self._bytes)
+            self.name = nombre
+            self.type = "image/png" if ruta_archivo.lower().endswith(".png") else "image/jpeg"
+
+        def getvalue(self):
+            return self._bytes
+
+    with st.expander("Selecciona una imagen de prueba", expanded=False):
+        scol1, scol2, scol3 = st.columns(3)
+        
+        path_ejemplo_1 = str(project_root / "app" / "examples" / "q51-2832.jpg")
+        path_ejemplo_2 = str(project_root / "app" / "examples" / "q143-27-1.jpg")
+        path_ejemplo_3 = str(project_root / "app" / "examples" / "qm33[q5m]-1121.jpg")
+        
+        with scol1:
+            try:
+                st.image(Image.open(path_ejemplo_1), width="stretch")
+            except Exception: pass
+            if st.button("Probar trilobites 1", key="btn_ex1", width="stretch"):
+                st.session_state["ejemplo_activo"] = path_ejemplo_1
+                
+        with scol2:
+            try:
+                st.image(Image.open(path_ejemplo_2), width="stretch")
+            except Exception: pass
+            if st.button("Probar trilobites 2", key="btn_ex2", width="stretch"):
+                st.session_state["ejemplo_activo"] = path_ejemplo_2
+                
+        with scol3:
+            try:
+                st.image(Image.open(path_ejemplo_3), width="stretch")
+            except Exception: pass
+            if st.button("Probar trilobites 3", key="btn_ex3", width="stretch"):
+                st.session_state["ejemplo_activo"] = path_ejemplo_3
+
+    if image_file is None and st.session_state.get("ejemplo_activo"):
+        import os
+        ruta = st.session_state["ejemplo_activo"]
+        if os.path.exists(ruta):
+            image_file = ArchivoSubidoSimulado(ruta, os.path.basename(ruta))
+
     # Lógica para resetear la aplicación si el usuario borra la imagen
     if image_file is None and st.session_state["step"] > 0:
+        if "ejemplo_activo" in st.session_state:
+            del st.session_state["ejemplo_activo"]
         reset_state()
         st.rerun()
 
