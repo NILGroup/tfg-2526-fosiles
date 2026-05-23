@@ -1,5 +1,4 @@
-#!/usr/bin/env python3
-from __future__ import annotations
+"""Script para exportar mascaras SAM generadas en el pipeline de segmentacion de partes, con metadatos y visualizaciones."""
 
 import argparse
 from pathlib import Path
