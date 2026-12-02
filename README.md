@@ -98,6 +98,9 @@ Después, en otra terminal, se inicia la interfaz. La app podrá visualizarse de
 streamlit run app/ui.py
 ```
 
+## Reutilización como paquete Python
+El repositorio incluye como subproyecto la librería `tfg_fosiles`. Consulta el [README de la librería](./packages/tfg_fosiles/README.md) para conocer su instalación y construcción local.
+
 ## Protocolo de *commits* en GitHub  
 Con el objetivo de mantener un historial coherente, legible y útil, los mensajes de *commit* seguirán las siguientes directrices basadas en *Durán (2021)*:
 - El mensaje deberá completar la frase: *“Si aplico este commit, entonces este commit…”* (e.g. "Actualiza el README")

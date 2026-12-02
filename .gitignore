@@ -27,6 +27,9 @@ subconjunto_imagenes/
 # Python
 __pycache__/
 .ipynb_checkpoints
+/packages/tfg_fosiles/.venv/
+/packages/tfg_fosiles/dist/
+/packages/tfg_fosiles/*.egg-info/
 
 # Archivos antiguos (contienen _old)
 *_old*
